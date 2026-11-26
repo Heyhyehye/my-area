@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.pdf
+data/raw/
+.DS_Store
+.vercel

@@ -1,0 +1,15 @@
+{
+  "name": "my-area",
+  "version": "0.1.0",
+  "private": true,
+  "description": "동네 미리보기 — 자취방 계약 전, 후보 동네를 '내 하루' 기준으로 미리 살아보는 AI 웹 서비스",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
