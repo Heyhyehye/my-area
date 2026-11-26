@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>동네 미리보기</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="sample-band" role="note">예시 데이터 · 화면 확인용으로 만든 데이터이며 실제 정보가 아닙니다</div>
+
+  <header class="page-header wrap">
+    <h1>동네 미리보기</h1>
+    <p class="lead">자취방 계약 전, 후보 동네를 '내 하루' 기준으로 미리 살아 보세요.</p>
+    <p class="notice">참고용 정보이며 계약 판단을 대신하지 않습니다</p>
+  </header>
+
+  <main class="wrap">
+    <section id="step-region" aria-labelledby="region-title">
+      <h2 id="region-title">1. 권역 고르기</h2>
+      <div id="region-list" class="card-grid"></div>
+    </section>
+
+    <section id="step-area" aria-labelledby="area-title" hidden>
+      <button type="button" id="back-btn" class="link-btn">← 권역 다시 고르기</button>
+      <h2 id="area-title" tabindex="-1">2. 비교할 생활권 고르기</h2>
+      <p class="hint">2~3곳을 골라 주세요.</p>
+
+      <div id="area-list" class="card-grid"></div>
+
+      <button type="button" id="pick-on-map" class="btn btn-ghost">지도에서 직접 찍기</button>
+
+      <div class="action-bar">
+        <span id="pick-count" class="pick-count">0 / 3곳 선택</span>
+        <button type="button" id="compare-btn" class="btn btn-primary" disabled>비교하기</button>
+      </div>
+    </section>
+
+    <p id="message" class="message" role="status" aria-live="polite"></p>
+  </main>
+
+  <script src="js/sample-data.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

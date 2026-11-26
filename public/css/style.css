@@ -1,0 +1,168 @@
+/* 동네 미리보기 — 기본 스타일
+ * 동네를 좋고 나쁨으로 보이게 하는 색(빨강·초록)은 쓰지 않는다.
+ * 360px 폭에서도 가로 스크롤이 생기지 않게 한다. */
+
+:root {
+  --bg: #f7f7f9;
+  --surface: #ffffff;
+  --text: #1d1f24;
+  --muted: #5b606b;
+  --line: #d9dbe1;
+  --accent: #3b4cca;          /* 선택·버튼 강조 (중립 남색) */
+  --accent-soft: #eef0fc;
+  --band-bg: #fff4d6;         /* 예시 데이터 띠 (노랑 계열) */
+  --band-text: #5a4500;
+  --disabled: #a3a7b0;
+  --radius: 12px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* 예시 데이터 띠 */
+.sample-band {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 8px 16px;
+  background: var(--band-bg);
+  color: var(--band-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  border-bottom: 1px solid #ecd9a0;
+}
+
+.page-header { padding-top: 24px; padding-bottom: 8px; }
+h1 { margin: 0 0 4px; font-size: 28px; }
+h2 { margin: 24px 0 8px; font-size: 20px; }
+h2:focus { outline: none; }
+.lead { margin: 0 0 12px; color: var(--muted); }
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.hint { margin: 0 0 12px; color: var(--muted); }
+
+/* 카드 */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 96px;
+  padding: 14px 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.card:hover:not(:disabled) { border-color: var(--accent); }
+.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.card.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+.card:disabled, .card-soon { cursor: default; color: var(--disabled); border-style: dashed; }
+
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.card-title { font-weight: 700; font-size: 17px; }
+.card-desc { color: var(--muted); font-size: 14px; }
+.card-soon .card-desc { color: var(--disabled); }
+.card-meta { color: var(--muted); font-size: 13px; }
+.card-check { margin-top: auto; font-size: 14px; font-weight: 600; color: var(--accent); }
+
+.tag-sample {
+  padding: 1px 6px;
+  background: var(--band-bg);
+  color: var(--band-text);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 버튼 */
+.btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-primary { background: var(--accent); color: #fff; border: 0; }
+.btn-primary:disabled { background: var(--disabled); cursor: not-allowed; }
+.btn-ghost {
+  margin-top: 12px;
+  width: 100%;
+  background: var(--surface);
+  color: var(--accent);
+  border: 2px dashed var(--accent);
+}
+.btn:focus-visible, .link-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.link-btn {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* 아래 고정 버튼 줄 */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.pick-count { color: var(--muted); font-size: 15px; }
+
+.message { min-height: 1.5em; margin: 12px 0 32px; font-weight: 600; color: var(--text); }
+
+@media (min-width: 640px) {
+  .btn-ghost { width: auto; }
+}

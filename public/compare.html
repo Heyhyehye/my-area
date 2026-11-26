@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>비교하기 · 동네 미리보기</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="sample-band" role="note">예시 데이터 · 화면 확인용으로 만든 데이터이며 실제 정보가 아닙니다</div>
+
+  <header class="page-header wrap">
+    <h1>동네 비교</h1>
+    <p class="notice">참고용 정보이며 계약 판단을 대신하지 않습니다</p>
+  </header>
+
+  <main class="wrap">
+    <p class="hint">비교 화면은 다음 단계에서 만듭니다.</p>
+    <p>고른 생활권: <span id="picked">자료 없음</span></p>
+    <a class="link-btn" href="index.html">← 다시 고르기</a>
+  </main>
+
+  <script src="js/sample-data.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    (function () {
+      var ids = (new URLSearchParams(location.search).get('areas') || '').split(',').filter(Boolean);
+      window.Api.getAreas('sinchon').then(function (areas) {
+        var names = areas.filter(function (a) { return ids.indexOf(a.id) !== -1; })
+                         .map(function (a) { return a.name; });
+        if (names.length) document.getElementById('picked').textContent = names.join(', ');
+      });
+    })();
+  </script>
+</body>
+</html>
