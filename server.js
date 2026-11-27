@@ -232,6 +232,60 @@ app.post('/api/facilities', async (req, res) => {
   }
 });
 
+/* ---------- 밤에 붐비는 곳: 반경 300m 안 술집 (카카오 장소 검색, 실시간) ---------- */
+// 카카오 키워드 검색 '술집' + 음식점 분류(FD6) 중 분류 이름에 '술집'이 들어간 곳만 센다.
+// 한 번에 15곳씩 최대 3쪽(45곳)까지 보고, 그보다 많으면 '45곳 이상'으로 알린다. 결과는 저장하지 않는다.
+const NIGHTLIFE_RADIUS_M = 300;
+const NIGHTLIFE_MAX_PAGES = 3;
+
+app.post('/api/nightlife', async (req, res) => {
+  const from = validLatLng(req.body);
+  if (!from) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  if (!process.env.KAKAO_REST_API_KEY) {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '장소 검색 설정이 아직 없어요.' });
+  }
+  try {
+    const seen = new Map();
+    let capped = false;
+    for (let page = 1; page <= NIGHTLIFE_MAX_PAGES; page++) {
+      const url = `${KAKAO_LOCAL}/keyword.json?` + new URLSearchParams({
+        query: '술집', category_group_code: 'FD6', x: String(from.lng), y: String(from.lat),
+        radius: String(NIGHTLIFE_RADIUS_M), sort: 'distance', size: '15', page: String(page)
+      });
+      const r = await fetch(url, {
+        headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!r.ok) { const err = new Error('KAKAO_ERROR'); err.status = r.status; throw err; }
+      const body = await r.json();
+      for (const d of body.documents || []) {
+        if (!(d.category_name || '').includes('술집')) continue;
+        if (/\(예정\)/.test(d.place_name)) continue;
+        seen.set(d.id, d);
+      }
+      if (body.meta?.is_end) break;
+      if (page === NIGHTLIFE_MAX_PAGES) capped = true;
+    }
+    const places = [...seen.values()]
+      .map(d => {
+        const lat = Number(d.y), lng = Number(d.x);
+        const m = distanceM(from.lat, from.lng, lat, lng);
+        return { name: d.place_name, lat, lng, distance_m: Math.round(m), walk_min: Math.max(1, Math.ceil(m / WALK_M_PER_MIN)), place_url: d.place_url };
+      })
+      .filter(p => p.distance_m <= NIGHTLIFE_RADIUS_M)
+      .sort((a, b) => a.distance_m - b.distance_m);
+    res.json({
+      radius_m: NIGHTLIFE_RADIUS_M,
+      count: places.length,
+      capped,
+      places,
+      source: { name: '카카오 장소 검색(실시간) · 음식점 > 술집', as_of: `${nowKst()} 조회`, is_sample: false }
+    });
+  } catch (err) {
+    return kakaoFailed(res, err);
+  }
+});
+
 /* ---------- 가까운 대중교통 (지하철역: 카카오 / 버스정류장: 서울 열린데이터광장) ---------- */
 const TRANSIT_PER_TYPE = 2;
 const SUBWAY_SEARCH = { type: 'subway', label: '지하철역', query: '지하철역', extra: { category_group_code: 'SW8' } };

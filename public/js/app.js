@@ -29,6 +29,7 @@
     info: null,                 // 예시 데이터(경사도)
     rent: { status: 'loading', data: null, message: '' },
     noise: { status: 'loading', data: null, message: '' },
+    night: { status: 'loading', data: null, message: '' },   // 반경 300m 술집
     facilities: { status: 'loading', data: null, message: '' },
     transit: { status: 'loading', data: null, message: '' },
     commute: { dest: null, route: null, status: 'none', message: '' },
@@ -172,6 +173,8 @@
     else if (n.status === 'error') card(c.noise, '🌙', '밤 소음', NO_DATA, '잠시 뒤 다시 볼 수 있어요');
     else if (n.data.status !== 'ok') card(c.noise, '🌙', '밤 소음', '측정값 없음', noiseNoneText(n.data));
     else card(c.noise, '🌙', '밤 소음', dbText(n.data.night_avg_db) + 'dB', '센서 ' + distText(n.data.sensor.distance_m) + ' · 22~24시 평균');
+    var nightText = nightCountText();
+    if (nightText) c.noise.appendChild(make('span', 'card-extra', '🍺 300m 안 술집 ' + nightText));
 
     // 저장한 후보
     var count = state.candidates.length;
@@ -281,6 +284,38 @@
   /* =========================================================
    * 상세: 밤 소음 (+ 경사도 예시)
    * ========================================================= */
+  // 술집 수 글자 ('42곳', '45곳 이상'). 불러오는 중이거나 실패하면 빈 글자
+  function nightCountText() {
+    var g = state.night;
+    if (g.status !== 'ok') return '';
+    return g.data.count + '곳' + (g.data.capped ? ' 이상' : '');
+  }
+
+  function renderNightBox() {
+    var m = make('div', 'rent-detail noise-box night-box');
+    m.appendChild(make('span', 'kpi-label', '🍺 밤에 붐비는 곳 · 집에서 300m 안 술집'));
+    var g = state.night;
+    if (g.status === 'loading') m.appendChild(make('p', 'rent-meta', '찾는 중…'));
+    else if (g.status === 'error') { m.appendChild(make('strong', 'kpi-value', NO_DATA)); m.appendChild(make('p', 'rent-meta', g.message)); }
+    else {
+      m.appendChild(make('strong', 'kpi-value', nightCountText()));
+      if (g.data.places.length) {
+        var list = make('ul', 'night-list');
+        g.data.places.slice(0, 5).forEach(function (p) {
+          var li = make('li');
+          li.appendChild(placeButton(p, 'bar'));
+          li.appendChild(make('span', 'kpi-sub', ' ' + distText(p.distance_m)));
+          list.appendChild(li);
+        });
+        m.appendChild(list);
+        m.appendChild(make('p', 'hint', '지도에서 \'밤\'을 누르면 모두 볼 수 있어요. 가게 수만 센 것이고, 실제로 붐비는 정도는 시간·요일마다 달라요.'));
+      } else {
+        m.appendChild(make('p', 'rent-meta', '카카오 장소 검색에서 \'술집\'으로 분류된 곳이 300m 안에 없어요.'));
+      }
+    }
+    return m;
+  }
+
   function renderNoiseDetail() {
     var box = el.noiseDetail;
     box.textContent = '';
@@ -306,6 +341,7 @@
       m.appendChild(grid);
     }
     box.appendChild(m);
+    box.appendChild(renderNightBox());
 
     el.stats.textContent = '';
     (state.info ? state.info.stats : []).forEach(function (s) {
@@ -548,6 +584,8 @@
         lines.push(['출처', '서울 열린데이터광장 스마트서울 도시데이터 센서(S-DoT) 환경정보 · 집에서 1km 안 센서의 최근 7일 평균']);
       }
       lines.push(['센서 위치', nd ? nd.location_source.name + ' (' + nd.location_source.downloaded_at + ' 받음)' : 'S-DoT 설치 위치정보']);
+      var ng = state.night.data;
+      lines.push(['술집', (ng ? sourceLine(ng.source) : '카카오 장소 검색(실시간) · 음식점 > 술집') + ' · 집에서 직선 300m 안, 최대 45곳까지 세요. 결과는 저장하지 않아요.']);
       lines.push(['경사도', '아직 예시 데이터예요(화면 확인용, 실제 정보 아님).']);
       return lines;
     }
@@ -896,6 +934,21 @@
     });
   }
 
+  function loadNight(loc, seq) {
+    state.night = { status: 'loading', data: null, message: '' };
+    renderAll();
+    return window.Api.getNightlife(loc.lat, loc.lng).then(function (data) {
+      if (seq !== state.lookupSeq) return;
+      state.night = { status: 'ok', data: data, message: '' };
+      renderAll();
+      window.MapView.showPlaces('night', [{ type: 'bar', label: '술집', places: data.places }]).catch(function () {});
+    }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
+      state.night = { status: 'error', data: null, message: err.message };
+      renderAll();
+    });
+  }
+
   function loadFacilities(loc, seq) {
     state.facilities = { status: 'loading', data: null, message: '' };
     renderAll();
@@ -998,6 +1051,7 @@
     var msg = '위치를 찾지 못해서 자료를 찾을 수 없어요.';
     state.rent = { status: 'error', data: null, message: msg };
     state.noise = { status: 'error', data: null, message: msg };
+    state.night = { status: 'error', data: null, message: msg };
     state.facilities = { status: 'error', data: null, message: msg };
     state.transit = { status: 'error', data: null, message: msg };
     el.mapStatus.textContent = message;
@@ -1032,6 +1086,7 @@
     setHome(loc);
     loadRent(loc, seq);
     loadNoise(loc, seq);
+    loadNight(loc, seq);
     loadFacilities(loc, seq);
     loadTransit(loc, seq);
   }

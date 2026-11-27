@@ -127,6 +127,20 @@
     });
   }
 
+  // 위치 → 반경 300m 안 술집 (카카오 장소 검색, 실시간). 위치는 POST 본문으로 보낸다.
+  function getNightlife(lat, lng) {
+    return fetch('/api/nightlife', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: lat, lng: lng })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '술집 자료를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   // 후보 수치 → AI 한두 줄 요약. 수치만 보낸다(내 메모·입력한 주소는 보내지 않음).
   function getSummary(target, others) {
     return fetch('/api/summary', {
@@ -169,6 +183,6 @@
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,
     getTransitNearby: getTransitNearby, getRent: getRent,
-    getNoise: getNoise, getSummary: getSummary
+    getNoise: getNoise, getNightlife: getNightlife, getSummary: getSummary
   };
 })();

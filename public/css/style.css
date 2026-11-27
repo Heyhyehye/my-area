@@ -1109,3 +1109,9 @@ body {                                   /* 바탕화면 점 무늬 */
   .mb-long, .mb-label { display: none; }
   .menubar { gap: 4px; }
 }
+
+/* 소음 폴더의 술집 수 한 줄, 소음 상세의 술집 목록 */
+.card-extra { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.night-box { margin-top: 12px; }
+.night-list { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 4px; }
+.night-list li { display: flex; align-items: baseline; gap: 4px; min-width: 0; }

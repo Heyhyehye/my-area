@@ -33,18 +33,22 @@
   };
   var HOME_ICON = 'icons/home.png';
   // 아이콘 파일이 없는 종류에 사용할 텍스트 대체 표시
-  var TEXT_ICONS = { bus: '버스', subway: '지하철' };
+  var TEXT_ICONS = { bus: '버스', subway: '지하철', bar: '🍺' };
 
   // 지도 위 종류 버튼은 세 개만: 전체 · 생활 · 교통
   // 세부 종류(마트, 편의점 …)는 생활 편의 상세 화면에서 고른다 (setFilter('mart') 처럼).
   var FILTERS = [
     { key: 'all', label: '전체' },
     { key: 'life', label: '생활' },
-    { key: 'transit', label: '교통', transit: true }
+    { key: 'transit', label: '교통', transit: true },
+    { key: 'night', label: '밤' }      // 반경 300m 안 술집 ('전체'에는 넣지 않는다 — 너무 많아서)
   ];
   var TYPE_LABEL = { mart: '마트', convenience: '편의점', daiso: '다이소', oliveyoung: '올리브영',
-                     studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', bus: '버스', subway: '지하철' };
-  function groupOf(type) { return (type === 'bus' || type === 'subway') ? 'transit' : 'life'; }
+                     studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', bus: '버스', subway: '지하철', bar: '술집' };
+  function groupOf(type) {
+    if (type === 'bar') return 'night';
+    return (type === 'bus' || type === 'subway') ? 'transit' : 'life';
+  }
 
   var map = null;
   var center = null;         // 지금 표시한 집 위치
@@ -117,7 +121,7 @@
   };
   function activeGroup() {
     if (filter === 'all') return null;
-    if (filter === 'life' || filter === 'transit') return filter;
+    if (filter === 'life' || filter === 'transit' || filter === 'night') return filter;
     return groupOf(filter);
   }
 
@@ -136,7 +140,7 @@
     });
     filterBar.appendChild(seg);
 
-    if (!group) return;
+    if (!group || !SUB_TYPES[group]) return;
     var row = el('div', 'map-subs');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', group === 'life' ? '생활 편의 종류' : '교통 종류');
@@ -233,8 +237,8 @@
     var all = [];
     Object.keys(layers).forEach(function (name) { all = all.concat(layers[name]); });
     return all.filter(function (it) {
-      if (filter === 'all') return true;
-      if (filter === 'life' || filter === 'transit') return groupOf(it.type) === filter;
+      if (filter === 'all') return groupOf(it.type) !== 'night';
+      if (filter === 'life' || filter === 'transit' || filter === 'night') return groupOf(it.type) === filter;
       return it.type === filter;
     });
   }
@@ -252,6 +256,7 @@
     });
     var near = Object.keys(nearestByType).map(function (t) { return nearestByType[t]; })
       .filter(function (it) { return it.place.distance_m <= FIT_NEAR_M; });
+    if (filter === 'night') near = items;   // 술집은 300m 안 전부가 보이게
     if (!near.length) {   // 700m 안에 없으면 가장 가까운 3곳만
       near = items.slice().sort(function (a, b) { return a.place.distance_m - b.place.distance_m; }).slice(0, 3);
     }
@@ -443,7 +448,8 @@
     });
     if (!item) return;
     // 지금 필터에 이 장소가 안 보이면 보이게 바꾼다 (전체·같은 묶음·같은 종류면 그대로)
-    if (filter !== 'all' && filter !== type && filter !== groupOf(type)) setFilter('all', false);
+    if (type === 'bar') { if (filter !== 'night') setFilter('night', false); }
+    else if (filter !== 'all' && filter !== type && filter !== groupOf(type)) setFilter('all', false);
     closePopup();
     var go = function () {
       map.panTo(item.position);
