@@ -896,6 +896,13 @@ app.post('/api/transit-route', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`동네 미리보기 서버가 켜졌어요: http://localhost:${PORT}`);
-});
+// 로컬(npm run dev / npm start)에서 직접 실행할 때만 포트를 연다.
+// Vercel은 이 파일을 불러와 아래 export 한 app을 함수로 돌린다(공식 문서: Express on Vercel).
+// 화면 파일은 Vercel에서는 express.static 대신 public/ 을 CDN이 그대로 내보낸다.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`동네 미리보기 서버가 켜졌어요: http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
