@@ -886,7 +886,8 @@
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', isCur ? 'true' : 'false');
-      t.appendChild(make('span', 'note-tab-name', (cand ? '📁 ' : '🏠 ') + (cand ? cand.name : state.current.name)));
+      // 저장한 집은 폴더(.zip), 저장 전인 지금 집은 문서(.txt)처럼
+      t.appendChild(make('span', 'note-tab-name', cand ? '📁 ' + cand.name + '.zip' : '📄 ' + state.current.name + '.txt'));
       t.appendChild(make('span', 'note-tab-line', cand ? candLine(cand) : '저장 전'));
       t.title = cand ? cand.name + ' — ' + candLine(cand) : '지금 보는 곳';
       if (cand && !isCur) t.addEventListener('click', function () { goToCandidate(cand); });
@@ -1196,7 +1197,7 @@
     state.current = current;
     state.info = info;
     state.lifeType = null;
-    el.mapTitle.textContent = '지도 > ' + current.name;
+    el.mapTitle.textContent = '🗺 지도.app > ' + current.name;
     closeHomeDrop();
     renderAreaButtons();
     el.saveMsg.textContent = '';

@@ -6,7 +6,7 @@
   <title>미리보기.zip > 자취 동네 미리보기</title>
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <!-- 화면 파일 버전: 바꿀 때마다 v= 값을 올리면 브라우저가 예전 파일 대신 새 파일을 받는다 -->
-  <link rel="stylesheet" href="css/style.css?v=20261128g">
+  <link rel="stylesheet" href="css/style.css?v=20261128h">
 </head>
 <body>
   <!-- 메뉴 막대: 브랜드 · 🏠 내 집(바꾸기) · 닉네임 · 📍 주요 장소 · 시계 -->
@@ -39,7 +39,7 @@
   <main class="page3">
     <!-- 왼쪽: 지도 -->
     <section class="win sec s02 map-wrap col-map" aria-labelledby="map-title">
-      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="map-title">지도</h2></div>
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="map-title">🗺 지도.app</h2></div>
       <div class="win-body s02-body">
         <div id="map-filters" class="map-filters" role="group" aria-label="지도에 보일 종류"></div>
         <div class="map-box">
@@ -54,13 +54,13 @@
     <!-- 가운데: 월세와 생활환경 + 주요 장소까지 -->
     <div class="col-mid">
       <section class="win sec s03" aria-labelledby="s03-title">
-        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s03-title">월세와 생활환경</h2></div>
+        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s03-title">📦 동네정보.zip <span class="win-sub">월세와 생활환경</span></h2></div>
         <div class="win-body">
           <div class="stat-tiles">
-            <button type="button" class="card stat" data-view="rent" id="card-rent"></button>
-            <button type="button" class="card stat" data-view="noise" id="card-noise"></button>
-            <button type="button" class="card stat" data-view="life" id="card-life"></button>
-            <button type="button" class="card stat" data-view="noise" id="card-slope"></button>
+            <button type="button" class="card stat" data-view="rent" data-file="월세.zip" id="card-rent"></button>
+            <button type="button" class="card stat" data-view="noise" data-file="소음.zip" id="card-noise"></button>
+            <button type="button" class="card stat" data-view="life" data-file="생활편의.zip" id="card-life"></button>
+            <button type="button" class="card stat" data-view="noise" data-file="경사도.zip" id="card-slope"></button>
           </div>
           <div class="near-rows">
             <button type="button" class="near-row" data-view="transit" id="row-bus"></button>
@@ -70,7 +70,7 @@
       </section>
 
       <section class="win sec s04" aria-labelledby="s04-title">
-        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s04-title">주요 장소까지</h2>
+        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s04-title">📦 주요장소.zip</h2>
           <label for="route-mode" class="sr-only">표시 경로</label>
           <select id="route-mode" class="route-mode">
             <option value="transit" selected>대중교통 최저 시간</option>
@@ -86,7 +86,7 @@
 
     <!-- 오른쪽: 메모장 (집별로 AI 요약 + 내 메모) -->
     <section class="win notepad col-note" id="mb-note" aria-labelledby="mb-note-title">
-      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title">📝 메모장</h2></div>
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title">📝 메모장.txt</h2></div>
       <div class="note-tabs" id="note-tabs" role="tablist" aria-label="집 고르기"></div>
       <div class="win-body note-body">
         <h3 class="note-title" id="mb-note-title">메모</h3>
@@ -187,9 +187,9 @@
     </div>
   </aside>
 
-  <script src="js/sample-data.js?v=20261128g"></script>
-  <script src="js/api.js?v=20261128g"></script>
-  <script src="js/map.js?v=20261128g"></script>
-  <script src="js/app.js?v=20261128g"></script>
+  <script src="js/sample-data.js?v=20261128h"></script>
+  <script src="js/api.js?v=20261128h"></script>
+  <script src="js/map.js?v=20261128h"></script>
+  <script src="js/app.js?v=20261128h"></script>
 </body>
 </html>
