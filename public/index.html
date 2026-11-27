@@ -28,7 +28,7 @@
       <p id="form-message" class="message" role="status" aria-live="polite"></p>
     </form>
 
-    <section id="result" class="result" hidden aria-labelledby="result-title">
+    <section id="result" class="result" hidden aria-labelledby="result-title" tabindex="-1">
       <h2 id="result-title">
         <span class="result-kicker">입력한 주소</span>
         <span id="result-address"></span>
@@ -51,17 +51,7 @@
 
       <!-- 4. 교통 -->
       <h3>가까운 대중교통</h3>
-      <div class="info-grid transit-grid">
-        <div class="info-card">
-          <div class="card-head"><h4 class="info-title">버스정류장</h4><span class="tag-sample">예시 데이터</span></div>
-          <div id="bus-list"></div>
-        </div>
-        <div class="info-card">
-          <div class="card-head"><h4 class="info-title">지하철역</h4><span class="tag-sample">예시 데이터</span></div>
-          <div id="subway-list"></div>
-        </div>
-      </div>
-      <p id="transit-source" class="source"></p>
+      <div id="transit" class="info-grid"></div>
 
       <!-- 6. 후보로 저장 -->
       <div class="save-bar">

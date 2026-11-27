@@ -130,7 +130,8 @@ h4 { margin: 0; }
 }
 
 /* 결과 */
-.result { padding-bottom: 40px; }
+.result { padding-bottom: 40px; scroll-margin-top: 48px; }  /* 위쪽 예시 데이터 띠에 가리지 않게 */
+.result:focus { outline: none; }
 .result-kicker { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
 .sample-note {
   margin: 8px 0 0;
@@ -175,6 +176,7 @@ h4 { margin: 0; }
 }
 .stat-label { font-size: 14px; color: var(--muted); font-weight: 600; }
 .stat-value { margin-top: 4px; font-size: 26px; font-weight: 700; }
+.stat-basis { margin-top: 2px; font-size: 14px; color: var(--muted); }
 
 .info-grid {
   display: grid;

@@ -12,21 +12,6 @@
     return Promise.reject(new Error('서버 연결은 아직 만들지 않았습니다.'));
   }
 
-  // 권역 목록
-  function getRegions() {
-    if (!useMock) return notReady();
-    return Promise.resolve(copy(window.SAMPLE_DATA.regions));
-  }
-
-  // 한 권역 안의 생활권 목록
-  function getAreas(regionId) {
-    if (!useMock) return notReady();
-    var list = window.SAMPLE_DATA.areas.filter(function (area) {
-      return area.region_id === regionId;
-    });
-    return Promise.resolve(copy(list));
-  }
-
   // 주소 하나의 동네 정보 (편의시설·교통·숫자 정보)
   // 주소는 결과를 만드는 데만 쓰고 어디에도 저장하지 않는다.
   // 예시 데이터 단계에서는 주소와 상관없이 같은 값을 돌려준다.
@@ -35,5 +20,5 @@
     return Promise.resolve(copy(window.SAMPLE_DATA.place_info));
   }
 
-  window.Api = { getRegions: getRegions, getAreas: getAreas, getPlaceInfo: getPlaceInfo };
+  window.Api = { getPlaceInfo: getPlaceInfo };
 })();

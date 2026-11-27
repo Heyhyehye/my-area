@@ -18,9 +18,7 @@
     resultAddress: document.getElementById('result-address'),
     stats: document.getElementById('stats'),
     facilities: document.getElementById('facilities'),
-    bus: document.getElementById('bus-list'),
-    subway: document.getElementById('subway-list'),
-    transitSource: document.getElementById('transit-source'),
+    transit: document.getElementById('transit'),
     saveBtn: document.getElementById('save-btn'),
     saveMsg: document.getElementById('save-message'),
     savedWrap: document.getElementById('saved'),
@@ -66,6 +64,18 @@
     return ul;
   }
 
+  // 편의시설·교통 카드 하나: 제목 + 가까운 곳 목록 + 출처
+  function placeCard(title, places, n, source, isSample) {
+    var card = make('div', 'info-card');
+    var head = make('div', 'card-head');
+    head.appendChild(make('h4', 'info-title', title));
+    if (isSample) head.appendChild(sampleTag());
+    card.appendChild(head);
+    card.appendChild(placeList(nearest(places, n)));
+    card.appendChild(make('div', 'source', sourceText(source)));
+    return card;
+  }
+
   /* ---------- 숫자 정보 카드 ---------- */
   function renderStats(stats) {
     el.stats.textContent = '';
@@ -78,6 +88,7 @@
 
       var value = (s.value == null) ? NO_DATA : s.value.toLocaleString('ko-KR') + ' ' + s.unit;
       card.appendChild(make('div', 'stat-value', value));
+      if (s.basis) card.appendChild(make('div', 'stat-basis', s.basis));
       card.appendChild(make('div', 'source', sourceText(s.source)));
       el.stats.appendChild(card);
     });
@@ -87,24 +98,15 @@
   function renderFacilities(groups) {
     el.facilities.textContent = '';
     groups.forEach(function (g) {
-      var card = make('div', 'info-card');
-      var head = make('div', 'card-head');
-      head.appendChild(make('h4', 'info-title', g.label));
-      if (g.is_sample) head.appendChild(sampleTag());
-      card.appendChild(head);
-      card.appendChild(placeList(nearest(g.places, NEAREST_FACILITY)));
-      card.appendChild(make('div', 'source', sourceText(g.source)));
-      el.facilities.appendChild(card);
+      el.facilities.appendChild(placeCard(g.label, g.places, NEAREST_FACILITY, g.source, g.is_sample));
     });
   }
 
   /* ---------- 교통 ---------- */
   function renderTransit(transit) {
-    el.bus.textContent = '';
-    el.subway.textContent = '';
-    el.bus.appendChild(placeList(nearest(transit.bus, NEAREST_BUS)));
-    el.subway.appendChild(placeList(nearest(transit.subway, NEAREST_SUBWAY)));
-    el.transitSource.textContent = sourceText(transit.source);
+    el.transit.textContent = '';
+    el.transit.appendChild(placeCard('버스정류장', transit.bus, NEAREST_BUS, transit.source, transit.is_sample));
+    el.transit.appendChild(placeCard('지하철역', transit.subway, NEAREST_SUBWAY, transit.source, transit.is_sample));
   }
 
   /* ---------- 보기 ---------- */
@@ -127,6 +129,9 @@
       renderTransit(info.transit);
       el.result.hidden = false;
       updateSaveButton();
+      // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
+      el.result.focus({ preventScroll: true });
+      el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(function (err) {
       el.formMsg.textContent = err.message;
     });
