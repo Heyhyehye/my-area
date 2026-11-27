@@ -613,6 +613,133 @@
     var saved = !!currentCandidate();
     el.saveBtn.textContent = saved ? '✓ ' + state.current.name + ' 저장됨' : '♡ ' + (state.current ? state.current.name + ' ' : '') + '후보로 저장';
     el.saveBtn.disabled = saved || !state.current;
+    updateMenubar();
+  }
+
+  /* =========================================================
+   * 맨 위 메뉴 막대 + 지금 동네의 메모·AI 요약 창
+   * 저장하지 않은 동네의 메모·요약은 '초안'(state.draft)으로 화면 메모리에만 둔다.
+   * ========================================================= */
+  var mb = {
+    areaBtn: $('mb-area-btn'), areaName: $('mb-area-name'), areaList: $('mb-area-list'),
+    noteBtn: $('mb-note-btn'), saveBtn: $('mb-save-btn'), candsBtn: $('mb-cands-btn'), count: $('mb-cands-count'),
+    note: $('mb-note'), noteTitle: $('mb-note-title'), noteAi: $('mb-note-ai'), noteMemo: $('mb-note-memo'),
+    noteSave: $('mb-note-save'), noteClose: $('mb-note-close')
+  };
+
+  function currentDraft() {
+    if (!state.current) return null;
+    var key = candidateKey(state.current);
+    if (!state.draft || state.draft.key !== key) state.draft = { key: key, ai: { status: 'none' }, memo: '' };
+    return state.draft;
+  }
+  // 메모 창이 다루는 대상: 저장한 동네면 그 후보, 아니면 초안
+  function noteHolder() { return currentCandidate() || currentDraft(); }
+
+  function updateMenubar() {
+    if (!mb || !mb.areaName) return;
+    mb.areaName.textContent = state.current ? (state.current.kind === 'area' ? state.current.name : '검색한 주소') : '…';
+    var saved = !!currentCandidate();
+    mb.saveBtn.textContent = saved ? '✓ 저장됨' : '♡ 저장';
+    mb.saveBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    mb.saveBtn.disabled = !state.current;
+    mb.count.textContent = String(state.candidates.length);
+  }
+
+  var flashTimer = null;
+  function flashMessage(text) {
+    el.formMsg.textContent = text;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { if (el.formMsg.textContent === text) el.formMsg.textContent = ''; }, 3500);
+  }
+
+  function renderNote() {
+    if (!mb.note || mb.note.hidden || !state.current) return;
+    var holder = noteHolder();
+    var saved = !!currentCandidate();
+    mb.noteTitle.textContent = '메모 > ' + state.current.name;
+    var box = mb.noteAi;
+    box.textContent = '';
+    var head = make('div', 'cand-box-head');
+    head.appendChild(make('span', 'badge-ai', '✨ AI가 만든 요약'));
+    var btn = make('button', 'btn btn-soft btn-small', holder.ai.status === 'none' ? '요약 만들기' : '다시 만들기');
+    btn.type = 'button';
+    btn.disabled = holder.ai.status === 'loading';
+    btn.addEventListener('click', noteSummary);
+    head.appendChild(btn);
+    box.appendChild(head);
+    if (holder.ai.status === 'none') box.appendChild(make('p', 'cand-ai-empty', '버튼을 누르면 이 동네 수치로 한두 줄 요약을 만들어요.'));
+    else if (holder.ai.status === 'loading') box.appendChild(make('p', 'cand-ai-empty', '요약을 만드는 중…'));
+    else if (holder.ai.status === 'error') box.appendChild(make('p', 'cand-ai-empty', holder.ai.reason));
+    else {
+      box.appendChild(make('p', 'cand-ai-text', holder.ai.text));
+      if (holder.ai.by === 'code') box.appendChild(make('p', 'cand-ai-note', '기본 문장 · ' + holder.ai.reason));
+    }
+    if (document.activeElement !== mb.noteMemo) mb.noteMemo.value = holder.memo || '';
+    mb.noteSave.textContent = saved ? '✓ ' + state.current.name + ' 저장됨' : '♡ ' + state.current.name + ' 후보로 저장';
+    mb.noteSave.disabled = saved;
+  }
+
+  // 메모 창에서 요약 만들기: 보내는 것은 수치뿐 (내 메모는 보내지 않는다)
+  function noteSummary() {
+    var holder = noteHolder();
+    var cand = currentCandidate();
+    holder.snapshot = buildSnapshot();
+    var others = state.candidates.filter(function (c) { return c !== holder && c.snapshot; })
+      .map(function (c) { return c.snapshot; });
+    holder.ai = { status: 'loading' };
+    renderNote();
+    window.Api.getSummary(holder.snapshot, others).then(function (res) {
+      holder.ai = { status: 'done', text: res.text, by: res.by, reason: res.reason || '' };
+    }).catch(function (err) {
+      holder.ai = { status: 'error', reason: err.message };
+    }).then(function () {
+      renderNote();
+      if (cand && cand.aiBox && state.candidates.indexOf(cand) !== -1) renderAiBox(cand);
+    });
+  }
+
+  function setOpen(btn, panel, open) {
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeMenus() {
+    if (mb.areaList) setOpen(mb.areaBtn, mb.areaList, false);
+  }
+  function closeNote() {
+    if (!mb.note || mb.note.hidden) return;
+    setOpen(mb.noteBtn, mb.note, false);
+    if (state.view === 'saved') renderCandidates();   // 메모 창에서 고친 메모를 후보 목록에도
+  }
+
+  if (mb.areaBtn) {
+    mb.areaBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      setOpen(mb.areaBtn, mb.areaList, mb.areaList.hidden);
+    });
+    mb.areaList.addEventListener('click', function (e) {
+      if (e.target.closest('.area-btn')) closeMenus();   // 동네를 고르면 목록을 닫는다
+      e.stopPropagation();
+    });
+    mb.noteBtn.addEventListener('click', function () {
+      if (mb.note.hidden) { setOpen(mb.noteBtn, mb.note, true); renderNote(); mb.noteMemo.focus({ preventScroll: true }); }
+      else closeNote();
+    });
+    mb.noteClose.addEventListener('click', closeNote);
+    mb.noteMemo.addEventListener('input', function () {
+      var holder = noteHolder();
+      if (holder) holder.memo = mb.noteMemo.value;
+    });
+    mb.noteSave.addEventListener('click', saveCurrent);
+    mb.saveBtn.addEventListener('click', function () {
+      if (currentCandidate()) { openDetail('saved'); return; }   // 이미 저장했으면 후보 창을 연다
+      if (saveCurrent()) flashMessage('♡ ' + state.current.name + '을(를) 후보로 저장했어요');
+    });
+    mb.candsBtn.addEventListener('click', function () { openDetail('saved'); });
+    document.addEventListener('click', closeMenus);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { closeMenus(); closeNote(); }
+    });
   }
 
   function renderAiBox(cand) {
@@ -691,21 +818,32 @@
     });
   }
 
-  el.saveBtn.addEventListener('click', function () {
-    if (!state.current || currentCandidate()) return;
+  // 지금 동네를 후보로 저장한다. 저장 전에 메모 창에서 쓴 메모·AI 요약(초안)이 있으면 그대로 옮긴다.
+  function saveCurrent() {
+    if (!state.current || currentCandidate()) return false;
     if (state.candidates.length >= MAX_CANDIDATES) {
-      el.saveMsg.textContent = '후보는 ' + MAX_CANDIDATES + '곳까지 저장할 수 있어요. 하나를 빼고 저장해 주세요.';
-      return;
+      var full = '후보는 ' + MAX_CANDIDATES + '곳까지 저장할 수 있어요. 하나를 빼고 저장해 주세요.';
+      el.saveMsg.textContent = full;
+      flashMessage(full);
+      return false;
     }
+    var draft = currentDraft();
     state.candidates.push({
       kind: state.current.kind, id: state.current.id, name: state.current.name,
-      snapshot: buildSnapshot(), ai: { status: 'none' }, memo: ''
+      snapshot: buildSnapshot(),
+      ai: draft && draft.ai ? draft.ai : { status: 'none' },
+      memo: draft ? draft.memo : ''
     });
+    state.draft = null;
     el.saveMsg.textContent = '';
     renderCandidates();
     updateSaveButton();
     renderCards();
-  });
+    renderNote();
+    return true;
+  }
+
+  el.saveBtn.addEventListener('click', saveCurrent);
 
   /* =========================================================
    * 다시 그리기
@@ -878,6 +1016,7 @@
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();
+    renderNote();   // 메모 창이 열려 있으면 새 동네 기준으로
   }
 
   function moveMap(loc) {
@@ -960,16 +1099,7 @@
     });
   });
 
-  /* ---------- 맨 위 메뉴 막대: 동네 찾기 · 지도 · 내 후보, 오른쪽 시계 ---------- */
-  document.querySelectorAll('.menubar-item').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var go = b.getAttribute('data-go');
-      if (go === 'saved') { openDetail('saved'); return; }
-      var target = document.querySelector(go === 'search' ? '.win-search' : '.win-map');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (go === 'search' && $('address-input')) $('address-input').focus({ preventScroll: true });
-    });
-  });
+  /* ---------- 맨 위 메뉴 막대의 시계 ---------- */
   (function startClock() {
     var clock = $('menubar-clock');
     if (!clock) return;

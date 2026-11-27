@@ -1006,3 +1006,106 @@ body {                                   /* 바탕화면 점 무늬 */
 @media (max-width: 520px) {
   .menubar-clock { display: none; }
 }
+
+/* ---------- 메뉴 막대 2: 동네 고르기 · 주소 검색 · 메모 · 저장 · 내 후보 ---------- */
+.menubar {
+  min-height: 50px;
+  height: auto;
+  gap: 6px;
+  padding: 6px 14px;
+  overflow: visible;                     /* 펼침 목록이 잘리지 않게 */
+  flex-wrap: nowrap;
+}
+.menubar-brand { font-size: 15px; margin-right: 6px; }
+.menubar-brand img { width: 22px; height: 22px; }
+.menubar-item { padding: 7px 11px; border-radius: 10px; border: 2px solid transparent; }
+.menubar-item[aria-expanded="true"] { background: var(--ink); color: var(--surface); }
+.mb-label { font-weight: 700; color: var(--muted); }
+.mb-area-btn b { font-weight: 900; }
+.mb-area-btn[aria-expanded="true"] .mb-label { color: var(--surface); }
+.mb-save { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); background: var(--surface); }
+.mb-save[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.mb-count {
+  display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 2px;
+  border-radius: 999px; background: var(--ink); color: var(--surface);
+  font-size: 12px; line-height: 20px; text-align: center;
+}
+.menubar-item:hover .mb-count, .menubar-item:focus-visible .mb-count { background: var(--surface); color: var(--ink); }
+
+/* 동네 펼침 목록 */
+.mb-menu { position: relative; flex: none; }
+.mb-drop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 60;
+  width: max-content; max-width: min(320px, calc(100vw - 24px));
+  padding: 8px;
+  background: var(--surface);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.mb-drop .area-buttons { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.mb-drop .area-btn { width: 100%; text-align: left; }
+
+/* 주소 검색 (메뉴 막대 안) */
+.mb-search {
+  display: flex; align-items: center; flex: 1 1 220px; min-width: 0; max-width: 360px;
+  border: 2px solid var(--ink); border-radius: 12px; background: #fff; overflow: hidden;
+}
+.mb-search input {
+  flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+  border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink);
+}
+.mb-search input:focus { outline: none; }
+.mb-search:focus-within { box-shadow: 0 2px 0 var(--ink); }
+.mb-search-btn {
+  height: 34px; padding: 0 12px; border: 0; border-left: 2px solid var(--ink);
+  background: var(--ink); color: var(--surface); font: inherit; font-weight: 800; cursor: pointer;
+}
+.mb-message:empty { display: none; }
+.mb-message {
+  position: sticky; top: 56px; z-index: 45;
+  width: max-content; max-width: calc(100% - 24px);
+  margin: 8px auto 0; padding: 6px 14px;
+  background: var(--ink); color: var(--surface);
+  border-radius: 999px; font-size: 13px; font-weight: 700;
+}
+
+/* 지금 동네의 메모·AI 요약 창: 메뉴 막대 아래 오른쪽에 떠 있다 */
+.mb-note {
+  position: fixed; top: 62px; right: 16px; z-index: 55;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+}
+.mb-note .win-bar { position: sticky; top: 0; z-index: 1; }
+.mb-note .win-title { flex: 1; }
+.mb-note .win-body { display: grid; gap: 10px; }
+.mb-note textarea { width: 100%; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 10px; }
+
+/* 동네 찾기 창이 메뉴 막대로 올라가서, 아래는 지도와 폴더만 */
+.layout { grid-template-areas: "map" "cards"; }
+@media (min-width: 960px) {
+  .layout { grid-template-rows: auto; grid-template-areas: "map cards"; }
+  .map-wrap { top: 66px; height: min(640px, calc(100vh - 140px)); }
+}
+
+/* 좁은 화면: 메뉴 막대를 두 줄로 (윗줄 버튼, 아랫줄 검색) */
+@media (max-width: 760px) {
+  .menubar { flex-wrap: wrap; row-gap: 6px; }
+  .mb-search { order: 10; flex: 1 1 100%; max-width: none; }
+  .mb-brand-text { display: none; }
+  .menubar-item { padding: 6px 8px; font-size: 13px; }
+  .mb-message { top: 100px; }
+  .mb-note { top: 108px; right: 12px; }
+}
+
+/* 상세 창이 메뉴 막대를 가리지 않게 */
+.menubar { z-index: 60; }
+.mb-note { z-index: 58; }
+@media (min-width: 960px) {
+  .detail { top: 66px; }
+}
+@media (max-width: 760px) {
+  .mb-long, .mb-label { display: none; }
+  .menubar { gap: 4px; }
+}
