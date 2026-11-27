@@ -189,5 +189,10 @@
     });
   }
 
-  window.MapView = { show: show, showPlaces: showPlaces, clearPlaces: clearPlaces };
+  // 화면의 표에서도 지도와 같은 아이콘을 쓰도록 알려 준다
+  function iconFor(type) {
+    return ICONS[type] ? { src: ICONS[type] } : { text: TEXT_ICONS[type] || '' };
+  }
+
+  window.MapView = { show: show, showPlaces: showPlaces, clearPlaces: clearPlaces, iconFor: iconFor };
 })();
