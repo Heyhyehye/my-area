@@ -41,7 +41,7 @@
   var el = {
     form: $('address-form'), input: $('address-input'), formMsg: $('form-message'),
     areaButtons: $('area-buttons'),
-    map: $('map'), mapName: $('map-name'), mapStatus: $('map-status'), mapWrap: document.querySelector('.map-wrap'),
+    map: $('map'), mapStatus: $('map-status'), mapWrap: document.querySelector('.map-wrap'),
     cards: { rent: $('card-rent'), commute: $('card-commute'), life: $('card-life'),
              transit: $('card-transit'), noise: $('card-noise'), saved: $('card-saved') },
     detail: $('detail'), detailTitle: $('detail-title'), detailClose: $('detail-close'),
@@ -873,7 +873,6 @@
     state.current = current;
     state.info = info;
     state.lifeType = null;
-    el.mapName.textContent = current.name;   // 메인에서는 지도 위 이름표가 지금 보는 동네를 알려 준다
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();

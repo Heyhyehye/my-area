@@ -103,21 +103,52 @@
     kakao.maps.event.addListener(map, 'idle', handler);
   }
 
-  /* ---------- 종류 버튼 ---------- */
+  /* ---------- 종류 버튼 ----------
+   * 위 줄: 전체 · 생활 · 교통 (한 덩어리)
+   * 아래 줄: '생활'이나 '교통'을 보고 있을 때만, 그 묶음의 세부 종류 칩이 쭉 나온다.
+   *          칩을 누르면 그 종류만, 다시 누르면 묶음 전체로. */
+  var SUB_TYPES = {
+    life: ['mart', 'convenience', 'daiso', 'oliveyoung', 'studycafe', 'printcafe', 'laundry'],
+    transit: ['subway', 'bus']
+  };
+  function activeGroup() {
+    if (filter === 'all') return null;
+    if (filter === 'life' || filter === 'transit') return filter;
+    return groupOf(filter);
+  }
+
   function renderFilters() {
     if (!filterBar) return;
     filterBar.textContent = '';
+    var group = activeGroup();
+
+    var seg = el('div', 'map-seg');
     FILTERS.forEach(function (f) {
-      var b = el('button', 'map-filter' + (f.transit ? ' map-filter-transit' : ''));
+      var b = el('button', 'map-seg-btn', f.label);
       b.type = 'button';
-      // 세부 종류를 보고 있으면 그 묶음 버튼이 눌린 상태로, 이름 옆에 종류를 붙인다 (예: 생활 · 마트)
-      var fine = filter !== 'all' && filter !== 'life' && filter !== 'transit';
-      var pressed = filter === f.key || (fine && f.key === groupOf(filter));
-      b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
-      b.appendChild(document.createTextNode(pressed && fine ? f.label + ' · ' + TYPE_LABEL[filter] : f.label));
+      b.setAttribute('aria-pressed', (f.key === 'all' ? !group : group === f.key) ? 'true' : 'false');
       b.addEventListener('click', function () { setFilter(f.key, true); });
-      filterBar.appendChild(b);
+      seg.appendChild(b);
     });
+    filterBar.appendChild(seg);
+
+    if (!group) return;
+    var row = el('div', 'map-subs');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', group === 'life' ? '생활 편의 종류' : '교통 종류');
+    SUB_TYPES[group].forEach(function (type) {
+      var on = filter === type;
+      var b = el('button', 'map-sub');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var ic = el('span', 'map-sub-icon');
+      ic.appendChild(iconNode(type, TYPE_LABEL[type]));
+      b.appendChild(ic);
+      b.appendChild(document.createTextNode(TYPE_LABEL[type]));
+      b.addEventListener('click', function () { setFilter(on ? group : type, true); });
+      row.appendChild(b);
+    });
+    filterBar.appendChild(row);
   }
 
   function setFilter(key, fit) {
@@ -211,7 +242,7 @@
     var bounds = new kakao.maps.LatLngBounds();
     if (center) bounds.extend(center);
     items.forEach(function (it) { bounds.extend(it.position); });
-    map.setBounds(bounds, 64, 32, 32, 32);   // 위쪽은 종류 버튼 자리만큼 더 띄운다
+    map.setBounds(bounds, activeGroup() ? 100 : 60, 32, 32, 32);   // 위쪽은 종류 버튼 줄(1~2줄) 자리만큼 더 띄운다
   }
 
   // 화면 좌표로 가까운 것끼리 묶는다 (가까운 곳부터 차례로)
@@ -259,7 +290,8 @@
     var circle = el('span', 'map-icon');
     circle.appendChild(iconNode(item.type, item.label));
     pin.appendChild(circle);
-    pin.appendChild(el('span', 'map-pin-label', '도보 ' + item.place.walk_min + '분'));   // 하나일 때만 도보 시간
+    // '전체'에서만 아이콘 아래 도보 시간. '생활'·'교통'을 볼 때는 점(아이콘)만 그리고, 도보 시간은 눌렀을 때 말풍선에서.
+    if (filter === 'all') pin.appendChild(el('span', 'map-pin-label', '도보 ' + item.place.walk_min + '분'));
     pin.setAttribute('aria-label', item.label + ' ' + item.place.name + ', 약 ' + item.place.walk_min + '분');
     if (openKey === item.key) pin.classList.add('is-open');
     pin.addEventListener('click', function (event) { event.stopPropagation(); selectItem(item); });
