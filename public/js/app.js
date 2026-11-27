@@ -225,6 +225,16 @@
     if (lastCard) lastCard.focus({ preventScroll: true });
   }
 
+  // 컴퓨터(1100px 이상): 상세 창을 가운데 칸 안에서 그 칸을 꽉 채워 연다(폴더를 그 자리에서 여는 느낌).
+  // 그보다 좁으면 지금처럼 화면 오른쪽 패널(휴대폰은 아래 시트).
+  var wideMq = window.matchMedia('(min-width: 1100px)');
+  function placeDetail() {
+    var home = wideMq.matches ? document.querySelector('.col-mid') : document.body;
+    if (home && el.detail.parentNode !== home) home.appendChild(el.detail);
+  }
+  placeDetail();
+  if (wideMq.addEventListener) wideMq.addEventListener('change', placeDetail);
+
   // 03의 칸·줄을 누르면 그 상세 창
   document.querySelectorAll('.s03 [data-view]').forEach(function (b) {
     b.addEventListener('click', function () { lastCard = b; openDetail(b.getAttribute('data-view')); });

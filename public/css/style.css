@@ -1488,3 +1488,27 @@ body { font-size: 14px; }
   .s02.map-wrap.col-map { grid-column: 2; grid-row: 1 / span 2; }
   .col-mid { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+/* STEP 41: 컴퓨터에서는 상세 창이 가운데 칸 안에서 그 칸을 덮으며 열린다 */
+@media (min-width: 1100px) {
+  .col-mid { position: relative; }
+  .col-mid > .detail {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    max-height: none;
+    z-index: 5;
+    border: 2.5px solid var(--ink);
+    border-radius: 16px;
+    box-shadow: 0 4px 0 var(--ink);
+    transform: scale(.98);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+  }
+  .col-mid > .detail.is-open { transform: none; opacity: 1; visibility: visible; transition: opacity .16s ease, transform .16s ease; }
+  body.detail-open { padding-bottom: 0; }
+}
+@media (min-width: 1100px) and (prefers-reduced-motion: reduce) {
+  .col-mid > .detail, .col-mid > .detail.is-open { transition: none; }
+}
