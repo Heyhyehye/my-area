@@ -1124,7 +1124,21 @@
   });
   function saveNick() { state.nickname = setup.nick.value.trim().slice(0, 12); updateMenubar(); }
   setup.next.addEventListener('click', function () { saveNick(); showStep(2); });
-  setup.nick.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveNick(); showStep(2); } });
+  // 닉네임에서 엔터: 한글 조합 중(isComposing)이면 조합이 끝난 뒤에 넘어간다.
+  // (조합 중에 다음 칸으로 넘어가면 마지막 글자가 장소 칸에 한 번 더 들어가고 바로 검색되던 문제)
+  var nickEnterPending = false;
+  function nickGoNext() { saveNick(); showStep(2); }
+  setup.nick.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (e.isComposing || e.keyCode === 229) { nickEnterPending = true; return; }
+    nickGoNext();
+  });
+  setup.nick.addEventListener('compositionend', function () {
+    if (!nickEnterPending) return;
+    nickEnterPending = false;
+    setTimeout(nickGoNext, 0);   // 조합이 완전히 끝난 다음 차례에 넘어간다
+  });
   setup.skip1.addEventListener('click', function () { showStep(2); });
   setup.done.addEventListener('click', function () { setup.dlg.close(); });
   setup.close.addEventListener('click', function () { setup.dlg.close(); });
