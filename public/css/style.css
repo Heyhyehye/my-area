@@ -1454,3 +1454,28 @@ body { font-size: 14px; }
 .mode-btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .mode-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .commute-stats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* =========================================================
+ * STEP 38: 로고 크게 — 컴퓨터는 오른쪽 칸 맨 위(메모장을 그만큼 줄임), 휴대폰은 맨 위
+ * ========================================================= */
+.col-logo { display: flex; align-items: center; gap: 12px; order: -1; }   /* 휴대폰: 지도보다 위 */
+.col-logo h1 { margin: 0; line-height: 0; flex: none; }
+.big-logo { height: 84px; width: auto; }   /* 로고 그림은 바탕이 있는 네모라 그림자를 넣으면 아래에 줄이 생긴다 */
+.logo-text { min-width: 0; }
+.logo-hello { margin: 0; font-size: 15px; font-weight: 900; letter-spacing: -0.02em; }
+.logo-tag { margin: 2px 0 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+
+@media (min-width: 1100px) {
+  .page3 { grid-template-rows: auto minmax(0, 1fr); }
+  .col-map  { grid-column: 1; grid-row: 1 / span 2; }
+  .col-mid  { grid-column: 2; grid-row: 1 / span 2; }
+  .col-logo { grid-column: 3; grid-row: 1; order: 0; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 2px 0 0; }
+  .col-note { grid-column: 3; grid-row: 2; }
+  .big-logo { height: 128px; }
+}
+@media (min-width: 760px) and (max-width: 1099px) {
+  .col-logo { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  .s02.map-wrap.col-map { grid-column: 1; grid-row: 1 / span 2; }   /* 위의 .s02.map-wrap(grid-area: auto)보다 우선 */
+}
