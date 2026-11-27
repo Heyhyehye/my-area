@@ -235,9 +235,21 @@
     return th;
   }
 
-  function placeLine(p) {
+  // 가게 이름을 누르면 지도가 그 아이콘으로 가서 말풍선이 열린다
+  function placeLine(p, type) {
     var line = make('div', 'pl');
-    var name = make('span', 'pl-name', p.name);
+    var name = make('span', 'pl-name');
+    var link = make('button', 'pl-link', p.name);
+    link.type = 'button';
+    link.setAttribute('aria-label', p.name + ' 지도에서 보기');
+    link.addEventListener('click', function () {
+      // 휴대폰에서는 지도가 위에 있으니 지도 쪽으로 옮겨 준다 (컴퓨터는 지도가 옆에 고정)
+      if (!window.matchMedia('(min-width: 960px)').matches) {
+        document.querySelector('.map-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      window.MapView.focusPlace(type, p);
+    });
+    name.appendChild(link);
     if (p.detail) name.appendChild(make('small', 'pl-detail', p.detail));
     line.appendChild(name);
     var time = make('span', 'pl-time', '약 ' + p.walk_min + '분');
@@ -254,7 +266,7 @@
       var tr = make('tr');
       tr.appendChild(typeCell(r.type, r.label));
       var td = make('td');
-      if (r.places && r.places.length) r.places.slice(0, 2).forEach(function (p) { td.appendChild(placeLine(p)); });
+      if (r.places && r.places.length) r.places.slice(0, 2).forEach(function (p) { td.appendChild(placeLine(p, r.type)); });
       else td.appendChild(make('span', 'pt-empty', r.empty || NO_DATA));
       tr.appendChild(td);
       tbody.appendChild(tr);
@@ -685,6 +697,7 @@
   });
 
   /* ---------- 처음 들어왔을 때: '신촌역 앞'을 선택한 상태로 보여 준다 ---------- */
+  window.MapView.mountFilters($('map-filters'));
   renderAll();
   window.Api.getAreas().then(function (areas) {
     state.areas = areas;
