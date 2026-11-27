@@ -232,49 +232,95 @@ app.post('/api/facilities', async (req, res) => {
   }
 });
 
-/* ---------- 가까운 대중교통 (지하철역: 카카오 / 버스정류장: 국토교통부 TAGO) ---------- */
+/* ---------- 가까운 대중교통 (지하철역: 카카오 / 버스정류장: 서울 열린데이터광장) ---------- */
 const TRANSIT_PER_TYPE = 2;
 const SUBWAY_SEARCH = { type: 'subway', label: '지하철역', query: '지하철역', extra: { category_group_code: 'SW8' } };
-// 공식 문서: data.go.kr/data/15098534 — 국토교통부_(TAGO)_버스정류소정보, 좌표기반근접정류소 목록조회(반경 500m)
-const TAGO_NEAR_STOPS = 'https://apis.data.go.kr/1613000/BusSttnInfoInqireService/getCrdntPrxmtSttnList';
-const TAGO_RADIUS_M = 500;
+// 버스정류장: 서울 열린데이터광장 '서울시 버스정류소 위치정보'(OA-15067), 서비스명 busStopLocationXyInfo
+// 공식 페이지: data.seoul.go.kr/dataList/OA-15067/S/1/datasetView.do
+// - 반경 검색 기능이 없어서, 처음 필요할 때 서울 정류장 전체(약 1만 1천 곳)를 받아 메모리에 두고 하루에 한 번 새로 받는다.
+// - 공식 주소가 http(openapi.seoul.go.kr:8088)라서 SEOUL_ALLOW_HTTP=true일 때만 부른다(CLAUDE.md 예외).
+// - 정류장 위치는 공공데이터라 메모리에 두지만, 사용자 위치는 저장하지 않는다.
+const SEOUL_OPENAPI = 'http://openapi.seoul.go.kr:8088';
+const SEOUL_BUS_SERVICE = 'busStopLocationXyInfo';
+const SEOUL_PAGE = 1000;                         // 한 번에 최대 1000건(공식 문서)
+const BUS_CACHE_MS = 24 * 60 * 60 * 1000;        // 하루
+const BUS_RADIUS_M = 500;
+const BUS_EXCLUDE_TYPES = ['한강선착장'];          // 버스정류장이 아닌 곳
 
+// 이름·좌표 → 직선거리와 대략의 도보 시간을 붙인 장소 (계산은 코드가 한다)
 function toPlace(name, lat, lng, fromLat, fromLng) {
   const m = distanceM(fromLat, fromLng, lat, lng);
   return { name, lat, lng, distance_m: Math.round(m), walk_min: Math.max(1, Math.ceil(m / WALK_M_PER_MIN)) };
 }
 
+let busCache = { stops: null, loadedAt: 0, asOf: null, loading: null };
+
+async function seoulPage(start, end) {
+  const url = `${SEOUL_OPENAPI}/${encodeURIComponent(process.env.SEOUL_API_KEY)}/json/${SEOUL_BUS_SERVICE}/${start}/${end}/`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  const body = await res.json().catch(() => null);
+  const data = body?.[SEOUL_BUS_SERVICE];
+  if (!res.ok || !data || data.RESULT?.CODE !== 'INFO-000') {
+    const err = new Error('SEOUL_ERROR');
+    err.code = data?.RESULT?.CODE || body?.RESULT?.CODE || String(res.status);   // 키·주소는 남기지 않는다
+    throw err;
+  }
+  return data;
+}
+
+async function loadAllBusStops() {
+  const first = await seoulPage(1, SEOUL_PAGE);
+  const total = first.list_total_count;
+  const rest = [];
+  for (let start = SEOUL_PAGE + 1; start <= total; start += SEOUL_PAGE) {
+    rest.push(seoulPage(start, Math.min(start + SEOUL_PAGE - 1, total)));
+  }
+  const pages = [first, ...(await Promise.all(rest))];
+  return pages.flatMap(p => p.row || [])
+    .filter(r => !BUS_EXCLUDE_TYPES.includes(r.STOPS_TYPE))
+    .map(r => ({ name: r.STOPS_NM, lat: Number(r.YCRD), lng: Number(r.XCRD) }))   // XCRD = 경도, YCRD = 위도
+    .filter(r => r.name && Number.isFinite(r.lat) && Number.isFinite(r.lng));
+}
+
+// 메모리에 있는 정류장 목록을 돌려준다. 하루가 지났으면 새로 받는다(동시에 여러 요청이 와도 한 번만 받음).
+async function getBusStops() {
+  const fresh = busCache.stops && Date.now() - busCache.loadedAt < BUS_CACHE_MS;
+  if (fresh) return busCache;
+  if (!busCache.loading) {
+    busCache.loading = loadAllBusStops()
+      .then(stops => { busCache = { stops, loadedAt: Date.now(), asOf: `${nowKst()} 받음`, loading: null }; })
+      .catch(err => { busCache.loading = null; throw err; });
+  }
+  try {
+    await busCache.loading;
+  } catch (err) {
+    if (busCache.stops) return busCache;          // 새로 받기에 실패하면 전에 받은 목록을 그대로 쓴다
+    throw err;
+  }
+  return busCache;
+}
+
 async function findBusStops(lat, lng) {
-  if (!process.env.DATA_GO_KR_API_KEY) {
+  if (!process.env.SEOUL_API_KEY) {
     const err = new Error('CONFIG_MISSING'); err.userMessage = '버스정류장 설정이 아직 없어요.'; throw err;
   }
-  const url = TAGO_NEAR_STOPS + '?' + new URLSearchParams({
-    serviceKey: process.env.DATA_GO_KR_API_KEY,   // Decoding 키 → URLSearchParams가 인코딩
-    pageNo: '1', numOfRows: '100', _type: 'json',
-    gpsLati: String(lat), gpsLong: String(lng)
-  });
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  const text = await res.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch (e) { /* XML 오류 응답 등 */ }
-
-  const header = body?.response?.header;
-  if (!res.ok || !header || header.resultCode !== '00') {
-    // 키가 이 서비스에 등록되지 않았거나(30) 권한이 없을 때 등. 키나 주소는 로그에 남기지 않는다.
-    const code = body?.OpenAPI_ServiceResponse?.cmmMsgHeader?.returnReasonCode || header?.resultCode || res.status;
-    const err = new Error('TAGO_ERROR'); err.code = String(code);
-    err.userMessage = (code === '30' || code === '20')
-      ? '버스정류장 자료를 쓸 수 있는 권한이 아직 없어요(공공데이터포털 활용신청 필요).'
+  if (process.env.SEOUL_ALLOW_HTTP !== 'true') {
+    const err = new Error('HTTP_NOT_ALLOWED'); err.userMessage = '버스정류장 자료 주소(http)를 쓸 수 있게 설정되어 있지 않아요.'; throw err;
+  }
+  let cache;
+  try {
+    cache = await getBusStops();
+  } catch (err) {
+    err.userMessage = err.code === 'INFO-100'
+      ? '버스정류장 자료의 인증키가 유효하지 않아요.'
       : '버스정류장 자료를 불러오지 못했어요.';
     throw err;
   }
 
-  let items = body.response.body?.items?.item || [];
-  if (!Array.isArray(items)) items = [items];     // 결과가 1개면 배열이 아니라 객체로 온다
-  // 도시코드(citycode)로 거르지 않는다. 서울 정류장도 다른 도시코드로 들어 있다.
-  const sorted = items
-    .map(it => toPlace(it.nodenm, Number(it.gpslati), Number(it.gpslong), lat, lng))
-    .filter(p => p.name && Number.isFinite(p.lat) && Number.isFinite(p.lng))
+  // 직선거리로 가까운 순 정렬 (반경 안만)
+  const sorted = cache.stops
+    .map(st => toPlace(st.name, st.lat, st.lng, lat, lng))
+    .filter(p => p.distance_m <= BUS_RADIUS_M)
     .sort((a, b) => a.distance_m - b.distance_m);
 
   // 길 양쪽 정류장처럼 이름이 같은 곳은 하나로 합치고 가까운 쪽을 남긴다
@@ -284,9 +330,10 @@ async function findBusStops(lat, lng) {
     if (same) same.merged += 1;
     else byName.set(p.name, { ...p, merged: 1 });
   }
-  return [...byName.values()]
+  const places = [...byName.values()]
     .slice(0, TRANSIT_PER_TYPE)
     .map(({ merged, ...p }) => ({ ...p, detail: merged > 1 ? `같은 이름 ${merged}곳 중 가까운 곳` : null }));
+  return { places, asOf: cache.asOf };
 }
 
 // 위치 → 가까운 지하철역 2곳, 버스정류장 2곳. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
@@ -314,12 +361,15 @@ app.post('/api/transit-nearby', async (req, res) => {
       source: { name: '카카오 장소 검색(실시간) · 지하철역 분류', as_of: asOf, is_sample: false }
     },
     bus: {
-      radius_m: TAGO_RADIUS_M,
-      places: bus.status === 'fulfilled' ? bus.value : [],
+      radius_m: BUS_RADIUS_M,
+      places: bus.status === 'fulfilled' ? bus.value.places : [],
       error: bus.status === 'rejected' ? (bus.reason.userMessage || '버스정류장 자료를 불러오지 못했어요.') : null,
-      source: { name: '국토교통부 TAGO 버스정류소정보(공공데이터포털, 실시간 조회)', as_of: asOf, is_sample: false },
-      // 확인해 보니 서울 정류장은 일부만 들어 있다(다른 도시 버스가 서는 곳 위주). 없다고 단정하지 않게 안내한다.
-      coverage_note: '이 자료에는 서울 버스정류장이 일부만 들어 있어서, 실제로는 더 가까운 정류장이 있을 수 있어요.'
+      source: {
+        name: '서울 열린데이터광장 서울시 버스정류소 위치정보',
+        // 정류장 목록은 하루에 한 번 받아 두므로, 받은 시각을 기준 시점으로 보여 준다
+        as_of: bus.status === 'fulfilled' ? bus.value.asOf : null,
+        is_sample: false
+      }
     }
   });
 });

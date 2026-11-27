@@ -85,7 +85,7 @@
     });
   }
 
-  // 위치 → 가까운 지하철역(카카오)·버스정류장(국토교통부 TAGO). 위치는 POST 본문으로 보낸다.
+  // 위치 → 가까운 지하철역(카카오)·버스정류장(서울 열린데이터광장). 위치는 POST 본문으로 보낸다.
   function getTransitNearby(lat, lng) {
     return fetch('/api/transit-nearby', {
       method: 'POST',
