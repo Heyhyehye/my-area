@@ -41,7 +41,7 @@
   var el = {
     form: $('address-form'), input: $('address-input'), formMsg: $('form-message'),
     areaButtons: $('area-buttons'),
-    map: $('map'), mapStatus: $('map-status'), mapWrap: document.querySelector('.map-wrap'),
+    map: $('map'), mapStatus: $('map-status'), mapTitle: $('map-title'), mapWrap: document.querySelector('.map-wrap'),
     cards: { rent: $('card-rent'), commute: $('card-commute'), life: $('card-life'),
              transit: $('card-transit'), noise: $('card-noise'), saved: $('card-saved') },
     detail: $('detail'), detailTitle: $('detail-title'), detailClose: $('detail-close'),
@@ -186,7 +186,8 @@
 
   function openDetail(view, focusTarget) {
     state.view = view;
-    el.detailTitle.textContent = VIEWS[view];
+    // 창 제목: 폴더 이름 · 우리말 이름 (예: 월세.zip · 원룸 월세)
+    el.detailTitle.textContent = el.cards[view].getAttribute('data-file') + ' · ' + VIEWS[view];
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== view; });
     el.detailInfo.hidden = true;
     el.detailInfoBtn.setAttribute('aria-expanded', 'false');
@@ -873,6 +874,7 @@
     state.current = current;
     state.info = info;
     state.lifeType = null;
+    el.mapTitle.textContent = '지도 — ' + current.name;   // 지도 창 제목에 지금 보는 동네
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();

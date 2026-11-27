@@ -21,18 +21,24 @@
 
   <!-- 메인: 주소 검색 · 동네 칩 · 지도 · 요약 카드 6개 -->
   <main class="layout">
-    <form id="address-form" class="row-form search" novalidate>
-      <label for="address-input" class="sr-only">집 주소</label>
-      <input id="address-input" name="address" type="text" autocomplete="off"
-             placeholder="집 주소 (예: 서울 서대문구 연세로 50)" maxlength="100">
-      <button type="submit" class="btn btn-primary">보기</button>
-      <p id="form-message" class="message" role="status" aria-live="polite"></p>
-    </form>
-
-    <div id="area-buttons" class="area-buttons" role="group" aria-label="동네 고르기"></div>
+    <!-- 창: 동네 찾기 (주소 검색 + 동네 칩) -->
+    <section class="win win-search" aria-label="동네 찾기">
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title">동네 찾기</span></div>
+      <div class="win-body">
+        <form id="address-form" class="row-form search" novalidate>
+          <label for="address-input" class="sr-only">집 주소</label>
+          <input id="address-input" name="address" type="text" autocomplete="off"
+                 placeholder="집 주소 (예: 서울 서대문구 연세로 50)" maxlength="100">
+          <button type="submit" class="btn btn-primary">보기</button>
+          <p id="form-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+        <div id="area-buttons" class="area-buttons" role="group" aria-label="동네 고르기"></div>
+      </div>
+    </section>
 
     <!-- 지도 (컴퓨터에서는 왼쪽에 고정) -->
-    <div class="map-wrap">
+    <div class="map-wrap win win-map">
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title" id="map-title">지도</span></div>
       <div class="map-box">
         <div id="map" class="map-canvas" aria-label="지도"></div>
         <div id="map-filters" class="map-filters" role="group" aria-label="지도에 보일 종류"></div>
@@ -40,22 +46,23 @@
       </div>
     </div>
 
-    <!-- 요약 카드 6개: 카드 한 장에 숫자 하나 + 한 줄 설명. 누르면 상세 화면 -->
+    <!-- 요약 폴더 6개: 폴더 한 개에 숫자 하나 + 한 줄 설명. 누르면 상세 창이 열린다 -->
     <section class="cards" aria-label="동네 요약">
-      <button type="button" class="card card-rent" data-view="rent" id="card-rent"></button>
-      <button type="button" class="card card-commute" data-view="commute" id="card-commute"></button>
-      <button type="button" class="card card-life" data-view="life" id="card-life"></button>
-      <button type="button" class="card card-transit" data-view="transit" id="card-transit"></button>
-      <button type="button" class="card card-noise" data-view="noise" id="card-noise"></button>
-      <button type="button" class="card card-saved" data-view="saved" id="card-saved"></button>
+      <button type="button" class="card card-rent" data-view="rent" data-file="월세.zip" id="card-rent"></button>
+      <button type="button" class="card card-commute" data-view="commute" data-file="통학.zip" id="card-commute"></button>
+      <button type="button" class="card card-life" data-view="life" data-file="생활편의.zip" id="card-life"></button>
+      <button type="button" class="card card-transit" data-view="transit" data-file="교통.zip" id="card-transit"></button>
+      <button type="button" class="card card-noise" data-view="noise" data-file="소음.zip" id="card-noise"></button>
+      <button type="button" class="card card-saved" data-view="saved" data-file="후보 폴더" id="card-saved"></button>
     </section>
   </main>
 
   <!-- 상세 화면: 휴대폰은 아래에서 올라오는 시트, 컴퓨터는 오른쪽 패널. 지도는 계속 보인다 -->
   <aside id="detail" class="detail" role="dialog" aria-modal="false" aria-labelledby="detail-title" inert>
     <div class="detail-grab" aria-hidden="true"></div>
-    <div class="detail-head">
-      <h2 id="detail-title" tabindex="-1"></h2>
+    <div class="detail-head win-bar">
+      <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 id="detail-title" class="win-title" tabindex="-1"></h2>
       <button type="button" class="info-btn" id="detail-info-btn" aria-expanded="false" aria-controls="detail-info" aria-label="출처 보기">ⓘ</button>
       <button type="button" class="detail-close" id="detail-close" aria-label="닫고 메인으로">✕</button>
     </div>

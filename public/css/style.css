@@ -76,19 +76,19 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   padding: 0 16px 32px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "search" "chips" "map" "cards";
+  grid-template-areas: "search" "map" "cards";
   gap: 12px;
 }
-.search   { grid-area: search; flex-wrap: wrap; }
-.area-buttons { grid-area: chips; }
+.win-search { grid-area: search; }
+.search   { flex-wrap: wrap; }
 .map-wrap { grid-area: map; }
 .cards    { grid-area: cards; }
 
 @media (min-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: "map search" "map chips" "map cards";
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "map search" "map cards";
     align-items: start;
   }
   .map-wrap {                         /* 스크롤해도 왼쪽에 고정, 화면 높이에 맞게 (최대 620px) */
@@ -861,3 +861,104 @@ body { font-weight: 500; }
 .cand-memo textarea:focus { border-color: var(--ink); background: #fff; }
 .message { color: var(--ink); }
 .brand h1 { line-height: 0; }
+
+
+/* =========================================================
+ * 옛날 컴퓨터 바탕화면 느낌: 창(window) + 폴더
+ * ========================================================= */
+body {                                   /* 바탕화면 점 무늬 */
+  background-image: radial-gradient(rgba(42, 42, 40, .13) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+/* 창 */
+.win {
+  min-width: 0;
+  background: var(--surface);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  overflow: hidden;
+}
+.win-bar {                               /* 제목 막대: 줄무늬 + 동그라미 3개 + 제목 */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-bottom: 2px solid var(--ink);
+  background:
+    repeating-linear-gradient(to bottom, rgba(42, 42, 40, .28) 0 1.5px, transparent 1.5px 4.5px) center / 100% 15px no-repeat,
+    var(--surface);
+}
+.win-dots { display: inline-flex; gap: 5px; padding-right: 6px; background: var(--surface); flex: none; }
+.win-dots i { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; background: var(--surface); }
+.win-dots i:first-child { background: var(--ink); }
+.win-title {
+  padding: 0 10px;
+  background: var(--surface);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.win-body { padding: 12px; }
+.win-search .search { margin: 0; }
+.win-search .area-buttons { margin-top: 10px; }
+
+/* 지도 창: 안쪽 지도는 틀 없이 꽉 차게 */
+.win-map .map-box { border: 0; box-shadow: none; border-radius: 0; }
+@media (min-width: 960px) {
+  .win-map { display: flex; flex-direction: column; }
+  .win-map .map-box { flex: 1; height: auto; }
+}
+
+/* 폴더 (요약 6개): 위에 탭 + 탭에 파일 이름 */
+.cards { row-gap: 30px; padding-top: 22px; }
+.card {
+  position: relative;
+  overflow: visible;
+  border-radius: 4px 18px 18px 18px;
+}
+.card::before {                           /* 폴더 탭 */
+  content: attr(data-file);
+  position: absolute;
+  left: -2px;
+  top: -24px;
+  height: 26px;                          /* 2px 겹쳐서 폴더 윗선을 덮는다 */
+  max-width: 78%;
+  padding: 3px 14px 0 12px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 12px 14px 0 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-saved::before { background: var(--ink); color: var(--surface); }   /* 후보 폴더는 먹색 탭 */
+
+/* 상세 창 */
+.detail { overflow: hidden; }
+.detail-head.win-bar { padding: 8px 10px 8px 12px; }
+.detail-head .win-title { font-size: 15px; }
+.detail-head .info-btn { flex: none; }
+.detail-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;                    /* 창 닫기 버튼처럼 네모 */
+  box-shadow: 0 2px 0 var(--ink);
+  font-size: 14px;
+  font-weight: 900;
+}
+.detail-grab { display: none; }
+@media (max-width: 959px) {
+  .detail { border-radius: 18px 18px 0 0; }
+}
