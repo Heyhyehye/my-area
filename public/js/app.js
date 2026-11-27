@@ -163,7 +163,7 @@
     });
   }
 
-  // 동네 버튼: 정보 카드는 예시 데이터, 지도는 동네 이름으로 검색한 위치(임시)
+  // 동네 버튼: 정보 카드는 예시 데이터, 지도는 config/areas.js의 기준점(없으면 임시 검색어로 찾은 위치)
   function selectArea(area) {
     var seq = ++state.lookupSeq;
     el.formMsg.textContent = '';
@@ -171,14 +171,14 @@
       showInfo({ kind: 'area', id: area.id, name: area.name }, info);
       el.foundLabel.textContent = '';
       el.mapStatus.textContent = '위치를 찾는 중…';
-      return window.Api.geocode(area.name);
+      return window.Api.getAreaLocation(area.id);
     }).then(function (loc) {
       if (seq !== state.lookupSeq) return;      // 그사이 다른 걸 눌렀으면 무시
       if (loc.notFound) {
         el.mapStatus.textContent = '‘' + area.name + '’ 위치를 찾지 못했어요.';
         return;
       }
-      el.foundLabel.textContent = '임시 위치 · ' + foundText(loc);
+      el.foundLabel.textContent = (loc.is_temporary ? '임시 위치(검색어 ‘' + loc.search_query + '’) · ' : '') + foundText(loc);
       return moveMap(loc);
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;

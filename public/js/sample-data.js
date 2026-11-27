@@ -5,8 +5,7 @@
  * - 모든 항목에 is_sample: true 를 붙입니다.
  * - 가게·정류장 이름은 실제 장소로 오해하지 않도록 '예시 ○○ A'처럼 씁니다.
  * - 출처의 기준 시점은 예시라서 null → 화면에 '자료 없음'으로 표시됩니다.
- * - 동네 이름 5곳은 사용자가 정해 준 이름입니다. 기준점 좌표는 팀이 정하기 전이라
- *   null 로 둡니다(지어내지 않음). 나중에 config/areas.js 로 옮깁니다.
+ * - 동네 이름·검색어·기준점은 config/areas.js 에 있습니다. 여기서는 동네 id로 예시 정보만 둡니다.
  * - 동네마다 값이 조금씩 다르게 보이도록 숫자를 다르게 넣었을 뿐, 실제 동네와는 관계없습니다.
  * ===================================================================== */
 (function () {
@@ -64,15 +63,6 @@
 
   window.SAMPLE_DATA = {
     is_sample: true,
-
-    // 동네 버튼 5개 (화면에 보이는 순서)
-    areas: [
-      { id: 'sinchon-station', name: '신촌역 앞', center: null, radius_m: 500, is_sample: true },
-      { id: 'yeonhui',         name: '연희동',    center: null, radius_m: 500, is_sample: true },
-      { id: 'north-gate',      name: '북문 쪽',   center: null, radius_m: 500, is_sample: true },
-      { id: 'yeonnam-donggyo', name: '연남·동교', center: null, radius_m: 500, is_sample: true },
-      { id: 'ewha',            name: '이대 쪽',   center: null, radius_m: 500, is_sample: true }
-    ],
 
     // 동네별 정보 (예시)
     area_info: {

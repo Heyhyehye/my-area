@@ -4,6 +4,7 @@
 // - 사용자가 적은 주소와 카카오 결과는 저장하지도, 로그에 남기지도 않는다.
 const path = require('path');
 const express = require('express');
+const AREAS = require('./config/areas');
 
 // .env 읽기 (Node 기본 기능). Vercel처럼 .env 파일이 없는 곳에서는 환경 변수를 그대로 쓴다.
 try {
@@ -34,8 +35,9 @@ app.get('/api/config', (req, res) => {
 });
 
 // 카카오 로컬 API 한 번 부르기 (공식 문서: developers.kakao.com/docs/latest/ko/local/dev-guide)
-async function kakaoLocal(kind, query) {
-  const url = `${KAKAO_LOCAL}/${kind}.json?` + new URLSearchParams({ query, size: '1' });
+// extra: 추가 요청 변수 (예: 지하철역 분류 { category_group_code: 'SW8' })
+async function kakaoLocal(kind, query, extra = {}) {
+  const url = `${KAKAO_LOCAL}/${kind}.json?` + new URLSearchParams({ query, size: '1', ...extra });
   const res = await fetch(url, {
     headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` },
     signal: AbortSignal.timeout(5000)
@@ -47,6 +49,39 @@ async function kakaoLocal(kind, query) {
   }
   const body = await res.json();
   return body.documents && body.documents[0];
+}
+
+// 카카오 결과에서 화면에 필요한 것만 골라 돌려준다(저장하지 않음)
+async function searchAddress(query) {
+  const doc = await kakaoLocal('address', query);
+  if (!doc) return null;
+  return {
+    lat: Number(doc.y),                  // y = 위도
+    lng: Number(doc.x),                  // x = 경도
+    label: doc.road_address?.address_name || doc.address_name,
+    source: '카카오 로컬 API(주소 검색)'
+  };
+}
+
+async function searchKeyword(query, extra) {
+  const doc = await kakaoLocal('keyword', query, extra);
+  if (!doc) return null;
+  return {
+    lat: Number(doc.y),
+    lng: Number(doc.x),
+    label: doc.road_address_name || doc.address_name,
+    place_name: doc.place_name,
+    category: doc.category_name,
+    source: extra && extra.category_group_code === 'SW8'
+      ? '카카오 로컬 API(키워드 검색 · 지하철역 분류)'
+      : '카카오 로컬 API(키워드 검색)'
+  };
+}
+
+function kakaoFailed(res, err) {
+  // 검색어는 로그에 남기지 않는다
+  console.error('카카오 위치 검색 실패:', err.status || err.name);
+  return res.status(502).json({ error: 'KAKAO_ERROR', message: '위치 검색이 잠시 안 돼요. 잠시 뒤 다시 해 주세요.' });
 }
 
 // 주소(또는 건물·장소 이름) → 위치
@@ -62,30 +97,43 @@ app.post('/api/geocode', async (req, res) => {
   }
 
   try {
-    const addr = await kakaoLocal('address', query);
-    if (addr) {
-      return res.json({
-        lat: Number(addr.y),               // y = 위도
-        lng: Number(addr.x),               // x = 경도
-        label: addr.road_address?.address_name || addr.address_name,
-        source: '카카오 로컬 API(주소 검색)'
-      });
-    }
-    const place = await kakaoLocal('keyword', query);
-    if (place) {
-      return res.json({
-        lat: Number(place.y),
-        lng: Number(place.x),
-        label: place.road_address_name || place.address_name,
-        place_name: place.place_name,
-        source: '카카오 로컬 API(키워드 검색)'
-      });
-    }
-    return res.status(404).json({ error: 'NOT_FOUND' });
+    const loc = (await searchAddress(query)) || (await searchKeyword(query));
+    if (!loc) return res.status(404).json({ error: 'NOT_FOUND' });
+    return res.json(loc);
   } catch (err) {
-    // 검색어는 로그에 남기지 않는다
-    console.error('카카오 위치 검색 실패:', err.status || err.name);
-    return res.status(502).json({ error: 'KAKAO_ERROR', message: '위치 검색이 잠시 안 돼요. 잠시 뒤 다시 해 주세요.' });
+    return kakaoFailed(res, err);
+  }
+});
+
+// 동네 버튼 목록 (버튼 이름만 보낸다)
+app.get('/api/areas', (req, res) => {
+  res.json(AREAS.map(a => ({ id: a.id, name: a.name, radius_m: a.radius_m })));
+});
+
+// 동네 버튼 → 위치
+// 팀이 정한 기준점(center)이 있으면 그걸 쓰고, 없으면 config/areas.js의 임시 검색어로 그때그때 검색한다.
+app.get('/api/areas/:id/location', async (req, res) => {
+  const area = AREAS.find(a => a.id === req.params.id);
+  if (!area) return res.status(404).json({ error: 'NO_AREA', message: '동네를 찾을 수 없어요.' });
+
+  if (area.center) {
+    return res.json({ lat: area.center.lat, lng: area.center.lng, label: `${area.name} 기준점`,
+      source: '팀이 정한 기준점(config/areas.js)', is_temporary: false });
+  }
+  if (!process.env.KAKAO_REST_API_KEY) {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '위치 검색 설정이 아직 없어요.' });
+  }
+
+  const { method, query } = area.search;
+  try {
+    let loc = null;
+    if (method === 'address') loc = await searchAddress(query);
+    else if (method === 'keyword') loc = await searchKeyword(query);
+    else if (method === 'subway') loc = await searchKeyword(query, { category_group_code: 'SW8' });
+    if (!loc) return res.status(404).json({ error: 'NOT_FOUND' });
+    return res.json({ ...loc, search_query: query, is_temporary: true });
+  } catch (err) {
+    return kakaoFailed(res, err);
   }
 });
 

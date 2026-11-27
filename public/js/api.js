@@ -12,13 +12,7 @@
     return Promise.reject(new Error('서버 연결은 아직 만들지 않았습니다.'));
   }
 
-  // 동네 버튼 목록
-  function getAreas() {
-    if (!useMock) return notReady();
-    return Promise.resolve(copy(window.SAMPLE_DATA.areas));
-  }
-
-  // 동네 하나의 정보 (편의시설·교통·숫자 정보)
+  // 동네 하나의 정보 (편의시설·교통·숫자 정보) — 아직 예시 데이터
   function getAreaInfo(areaId) {
     if (!useMock) return notReady();
     var info = window.SAMPLE_DATA.area_info[areaId];
@@ -60,8 +54,31 @@
     });
   }
 
+  function getJson(url) {
+    return fetch(url).then(function (res) {
+      if (res.status === 404) return res.json().then(function (body) {
+        if (body.error === 'NOT_FOUND') return { notFound: true };
+        throw new Error(body.message || '자료를 불러오지 못했어요.');
+      });
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '자료를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
+  // 동네 버튼 목록 (config/areas.js)
+  function getAreas() {
+    return getJson('/api/areas');
+  }
+
+  // 동네 버튼의 위치 (기준점, 없으면 임시 검색어로 그때그때 검색)
+  function getAreaLocation(areaId) {
+    return getJson('/api/areas/' + encodeURIComponent(areaId) + '/location');
+  }
+
   window.Api = {
-    getAreas: getAreas, getAreaInfo: getAreaInfo, getPlaceInfo: getPlaceInfo,
-    getConfig: getConfig, geocode: geocode
+    getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
+    getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode
   };
 })();
