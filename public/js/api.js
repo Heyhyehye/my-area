@@ -155,6 +155,22 @@
     });
   }
 
+  // 이름·주소 → 후보 여러 개 (사용자가 고른다). 입력은 POST 본문으로 보낸다.
+  function postJson(url, body, fallbackMsg) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().then(function (b) {
+          if (res.status === 404 && b.error === 'NO_ROUTE') return { noRoute: true, message: b.message };
+          if (!res.ok) throw new Error(b.message || fallbackMsg);
+          return b;
+        });
+      });
+  }
+  function searchPlaces(query) { return postJson('/api/place-search', { query: query }, '장소를 찾지 못했어요.'); }
+  function getWalkRoute(from, to) {
+    return postJson('/api/walk-route', { from: { lat: from.lat, lng: from.lng }, to: { lat: to.lat, lng: to.lng } }, '도보 경로를 불러오지 못했어요.');
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -179,6 +195,7 @@
   }
 
   window.Api = {
+    searchPlaces: searchPlaces, getWalkRoute: getWalkRoute,
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,

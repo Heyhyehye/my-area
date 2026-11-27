@@ -17,8 +17,10 @@
     { type: 'printcafe', label: '프린트카페' }, { type: 'laundry', label: '세탁소' }
   ];
   var VIEWS = {
-    rent: '원룸 월세', commute: '통학', life: '생활 편의', transit: '대중교통', noise: '밤 소음', saved: '저장한 후보'
+    rent: '원룸 월세', commute: '주요 장소까지', life: '생활 편의', transit: '대중교통', noise: '밤 소음'
   };
+  var FILES = { rent: '월세.zip', commute: '경로.zip', life: '생활편의.zip', transit: '교통.zip', noise: '소음.zip' };
+  var PLACE_ICON = { '학교': '🏫', '직장': '💼', '알바': '🧋', '기타': '📍' };
 
   // 모든 상태는 이 화면의 메모리에만 둔다(새로고침하면 사라짐). 사용자가 적은 장소는 저장하지 않는다.
   // lookupSeq: 버튼을 빨리 여러 번 눌렀을 때 늦게 온 옛 결과를 무시하는 번호
@@ -32,8 +34,9 @@
     night: { status: 'loading', data: null, message: '' },   // 반경 300m 술집
     facilities: { status: 'loading', data: null, message: '' },
     transit: { status: 'loading', data: null, message: '' },
-    commute: { dest: null, route: null, status: 'none', message: '' },
-    commuteSeq: 0,
+    // 주요 장소: [{ id, kind, query, days, dest, route, status, message, seq }] — 화면 메모리에만
+    places: [], placeSeq: 0, placeView: null, nickname: '',
+    routeMode: 'transit',       // 04에 보여 줄 경로: 'transit' 대중교통 최저 시간 / 'walk' 도보 최저 시간
     view: null,                 // 열린 상세 화면
     lifeType: null              // 생활 편의 상세에서 고른 종류
   };
@@ -43,15 +46,17 @@
     form: $('address-form'), input: $('address-input'), formMsg: $('form-message'),
     areaButtons: $('area-buttons'),
     map: $('map'), mapStatus: $('map-status'), mapTitle: $('map-title'), mapWrap: document.querySelector('.map-wrap'),
-    cards: { rent: $('card-rent'), commute: $('card-commute'), life: $('card-life'),
-             transit: $('card-transit'), noise: $('card-noise'), saved: $('card-saved') },
+    cards: { rent: $('card-rent'), life: $('card-life'), noise: $('card-noise'), slope: $('card-slope') },
+    rowBus: $('row-bus'), rowSubway: $('row-subway'),
     detail: $('detail'), detailTitle: $('detail-title'), detailClose: $('detail-close'),
     detailInfoBtn: $('detail-info-btn'), detailInfo: $('detail-info'),
     rentDetail: $('rent-detail'), stats: $('stats'), noiseDetail: $('noise-detail'),
     lifeTiles: $('life-tiles'), transitTiles: $('transit-tiles'),
-    commuteForm: $('commute-form'), commuteInput: $('commute-input'), commuteDays: $('commute-days'),
-    commuteMsg: $('commute-message'), commuteResult: $('commute-result'),
-    saveBtn: $('save-btn'), saveMsg: $('save-message'), savedEmpty: $('saved-empty'), savedList: $('saved-list')
+    commuteResult: $('commute-result'),
+    placesList: $('places-list'), placesHint: $('places-hint'), placesAdd: $('places-add'),
+    saveBtn: $('save-btn'), saveMsg: $('save-message'), noteTabs: $('note-tabs'),
+    homeBtn: $('mb-home-btn'), homeDrop: $('mb-home-drop'), homeName: $('mb-home-name'), homeResults: $('home-results'),
+    routeMode: $('route-mode')
   };
 
   function make(tag, className, text) {
@@ -73,8 +78,9 @@
     if (d.reason === 'far' && d.nearest_m != null) return '가장 가까운 센서가 ' + distText(d.nearest_m) + ' 떨어져 있어요';
     return d.max_m / 1000 + 'km 안 센서에 소음 값이 없어요';
   }
-  function monthlyFare(route) {
-    return Math.round(route.fare_won * 2 * Number(el.commuteDays.value) * WEEKS_PER_MONTH);
+  // 한 달 예상 교통비 = 편도 × 2(왕복) × 주 횟수 × 4.3주 (코드가 계산)
+  function monthlyFare(route, days) {
+    return Math.round(route.fare_won * 2 * Number(days) * WEEKS_PER_MONTH);
   }
   function isDesktop() { return window.matchMedia('(min-width: 960px)').matches; }
 
@@ -135,15 +141,6 @@
         r.data.dong + ' 중간값 · ' + num(o.count) + '건' + (o.few ? ' · 참고만' : ''));
     }
 
-    // 통학
-    var cm = state.commute;
-    if (cm.status === 'none') card(c.commute, '🎒', '통학', '학교 등록', '시간과 한 달 교통비를 알려 줘요', { accent: true });
-    else if (cm.status === 'loading') card(c.commute, '🎒', '통학', LOADING, '경로를 찾는 중');
-    else if (cm.status === 'ok') {
-      card(c.commute, '🎒', '통학', cm.route.total_time_min + '분',
-        cm.route.fare_won == null ? '한 달 교통비 자료 없음' : '한 달 약 ' + won(monthlyFare(cm.route)) + ' · 주 ' + el.commuteDays.value + '일');
-    } else card(c.commute, '🎒', '통학', '경로 없음', '눌러서 확인');
-
     // 생활 편의
     var f = state.facilities;
     if (f.status === 'loading') card(c.life, '🛒', '생활 편의', LOADING, '찾는 중');
@@ -156,18 +153,7 @@
       card(c.life, '🛒', '생활 편의', value, line);
     }
 
-    // 대중교통
-    var t = state.transit;
-    if (t.status === 'loading') card(c.transit, '🚇', '대중교통', LOADING, '찾는 중');
-    else if (t.status === 'error') card(c.transit, '🚇', '대중교통', NO_DATA, '잠시 뒤 다시 볼 수 있어요');
-    else {
-      var sw = t.data.subway.places[0], bus = t.data.bus.places[0];
-      if (sw) card(c.transit, '🚇', '대중교통', '역 ' + sw.walk_min + '분', (bus ? '버스 ' + bus.walk_min + '분 · ' : '') + sw.name);
-      else if (bus) card(c.transit, '🚇', '대중교통', '버스 ' + bus.walk_min + '분', '가까운 지하철역 자료 없음');
-      else card(c.transit, '🚇', '대중교통', NO_DATA, '가까운 역·정류장을 찾지 못했어요');
-    }
-
-    // 밤 소음
+    // 밤 소음 (+ 300m 안 술집 수)
     var n = state.noise;
     if (n.status === 'loading') card(c.noise, '🌙', '밤 소음', LOADING, '찾는 중');
     else if (n.status === 'error') card(c.noise, '🌙', '밤 소음', NO_DATA, '잠시 뒤 다시 볼 수 있어요');
@@ -181,10 +167,27 @@
       c.noise.appendChild(nightExtra);
     }
 
-    // 저장한 후보
-    var count = state.candidates.length;
-    card(c.saved, '💜', '저장한 후보', count + '곳',
-      count ? 'AI 요약·내 메모 보기' : (state.current ? '지금 동네 저장하기' : ''));
+    // 경사도 (아직 예시 데이터)
+    var slope = state.info && state.info.stats.filter(function (x) { return x.key === 'slope'; })[0];
+    if (slope) card(c.slope, '⛰️', '경사도', slope.value + ' ' + slope.unit, slope.basis, { sample: true });
+    else card(c.slope, '⛰️', '경사도', LOADING, '');
+
+    // 가까운 버스정류장·지하철역 (한 줄씩)
+    var t = state.transit;
+    function row(box, type, label, part) {
+      box.textContent = '';
+      box.appendChild(iconBubble(type, 'near-icon'));
+      var txt = make('span', 'near-text');
+      txt.appendChild(make('strong', null, label));
+      var place = part && part.places[0];
+      if (t.status === 'loading') txt.appendChild(make('span', null, '찾는 중…'));
+      else if (!place) txt.appendChild(make('span', null, (part && part.error) || NO_DATA));
+      else txt.appendChild(make('span', null, place.name));
+      box.appendChild(txt);
+      box.appendChild(make('span', 'near-time', place ? '도보 약 ' + place.walk_min + '분' : ''));
+    }
+    row(el.rowBus, 'bus', '가까운 버스정류장', t.status === 'ok' ? t.data.bus : null);
+    row(el.rowSubway, 'subway', '가까운 지하철역', t.status === 'ok' ? t.data.subway : null);
   }
 
   /* =========================================================
@@ -195,7 +198,7 @@
   function openDetail(view, focusTarget) {
     state.view = view;
     // 창 제목: 폴더 이름 · 우리말 이름 (예: 월세.zip · 원룸 월세)
-    el.detailTitle.textContent = el.cards[view].getAttribute('data-file') + ' · ' + VIEWS[view];
+    el.detailTitle.textContent = FILES[view] + ' · ' + VIEWS[view];
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== view; });
     el.detailInfo.hidden = true;
     el.detailInfoBtn.setAttribute('aria-expanded', 'false');
@@ -222,12 +225,9 @@
     if (lastCard) lastCard.focus({ preventScroll: true });
   }
 
-  Object.keys(el.cards).forEach(function (view) {
-    el.cards[view].addEventListener('click', function () {
-      lastCard = el.cards[view];
-      // 학교를 아직 안 넣었으면 통학 상세를 열고 입력칸으로 바로
-      openDetail(view, view === 'commute' && state.commute.status === 'none' ? el.commuteInput : null);
-    });
+  // 03의 칸·줄을 누르면 그 상세 창
+  document.querySelectorAll('.s03 [data-view]').forEach(function (b) {
+    b.addEventListener('click', function () { lastCard = b; openDetail(b.getAttribute('data-view')); });
   });
   el.detailClose.addEventListener('click', closeDetail);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDetail(); });
@@ -499,18 +499,26 @@
   }
 
   function renderCommute() {
-    var c = state.commute, box = el.commuteResult;
+    var box = el.commuteResult;
     box.textContent = '';
-    if (c.status === 'none') return;
-    var dest = c.dest;
-    var head = make('div', 'commute-dest', '🏫 ' + (dest.place_name || dest.label));
-    if (dest.place_name) head.appendChild(make('small', null, dest.label));
+    var p = state.places.filter(function (x) { return x.id === state.placeView; })[0];
+    if (!p) { box.appendChild(make('p', 'rent-meta', '04에서 장소를 골라 주세요.')); return; }
+    var dest = p.dest;
+    var head = make('div', 'commute-dest', (PLACE_ICON[p.kind] || '📍') + ' ' + p.kind + ' · ' + (dest ? (dest.place_name || dest.label) : p.query));
+    if (dest && dest.place_name) head.appendChild(make('small', null, dest.label));
     box.appendChild(head);
 
-    if (c.status === 'loading') { box.appendChild(make('p', 'rent-meta', '경로를 찾는 중…')); return; }
-    if (c.status !== 'ok') { box.appendChild(make('p', 'rent-meta', c.message || '대중교통 경로를 찾지 못했어요.')); return; }
+    // 주 횟수는 여기서도 바꿀 수 있다 (다시 부르지 않고 계산만)
+    var daysSel = make('select', 'days-inline');
+    daysSel.setAttribute('aria-label', '일주일에 가는 날');
+    for (var d = 1; d <= 7; d++) { var o = make('option', null, '주 ' + d + '일'); o.value = d; if (d === p.days) o.selected = true; daysSel.appendChild(o); }
+    daysSel.addEventListener('change', function () { p.days = Number(daysSel.value); renderAll(); });
+    box.appendChild(daysSel);
 
-    var route = c.route;
+    if (p.status === 'loading') { box.appendChild(make('p', 'rent-meta', '경로를 찾는 중…')); return; }
+    if (p.status !== 'ok') { box.appendChild(make('p', 'rent-meta', p.message || '대중교통 경로를 찾지 못했어요.')); return; }
+
+    var route = p.route;
     var stats = make('div', 'commute-stats');
     stats.appendChild(commuteStat('걸리는 시간', '약 ' + route.total_time_min + '분'));
     stats.appendChild(commuteStat('환승', route.transfers + '회'));
@@ -523,9 +531,9 @@
     if (route.fare_won == null) {
       monthly.appendChild(make('strong', 'kpi-value', NO_DATA));
     } else {
-      monthly.appendChild(make('strong', 'kpi-value', '약 ' + won(monthlyFare(route))));
+      monthly.appendChild(make('strong', 'kpi-value', '약 ' + won(monthlyFare(route, p.days))));
       monthly.appendChild(make('small', 'commute-formula',
-        '편도 ' + won(route.fare_won) + ' × 2(왕복) × 주 ' + el.commuteDays.value + '일 × ' + WEEKS_PER_MONTH + '주 · 정가 기준'));
+        '편도 ' + won(route.fare_won) + ' × 2(왕복) × 주 ' + p.days + '일 × ' + WEEKS_PER_MONTH + '주 · 정가 기준'));
     }
     box.appendChild(monthly);
     if (route.landing_url) {
@@ -535,6 +543,53 @@
       link.rel = 'noopener noreferrer';
       box.appendChild(link);
     }
+  }
+
+  /* =========================================================
+   * 04 주요 장소까지: 장소마다 핵심 한 줄 (시간 · 환승 · 한 달 교통비)
+   * ========================================================= */
+  function placeSummary(p) {
+    if (!state.home) return '집 위치를 찾으면 계산해요';
+    if (state.routeMode === 'walk') {
+      var w = p.walk || {};
+      if (w.status === 'loading' || p.status === 'loading') return '도보 경로를 찾는 중…';
+      if (w.status !== 'ok') return w.message || '도보 경로를 찾지 못했어요';
+      return '도보 약 ' + w.data.total_time_min + '분 · ' + distText(w.data.distance_m);
+    }
+    if (p.status === 'loading') return '경로를 찾는 중…';
+    if (p.status !== 'ok') return p.message || '경로를 찾지 못했어요';
+    var r = p.route;
+    return '약 ' + r.total_time_min + '분 · 환승 ' + r.transfers + '회' +
+      (r.fare_won == null ? '' : ' · 한 달 약 ' + won(monthlyFare(r, p.days)) + ' (주 ' + p.days + '일)');
+  }
+
+  function renderPlaces() {
+    var box = el.placesList;
+    box.textContent = '';
+    el.placesHint.hidden = state.places.length > 0;
+    state.places.forEach(function (p) {
+      var li = make('li', 'place-row');
+      var main = make('button', 'place-main');
+      main.type = 'button';
+      main.appendChild(make('span', 'place-icon', PLACE_ICON[p.kind] || '📍'));
+      var txt = make('span', 'place-text');
+      txt.appendChild(make('strong', null, p.kind + ' · ' + (p.dest ? (p.dest.place_name || p.dest.label) : p.query)));
+      txt.appendChild(make('span', 'place-sum', placeSummary(p)));
+      main.appendChild(txt);
+      main.addEventListener('click', function () { state.placeView = p.id; lastCard = main; openDetail('commute'); });
+      li.appendChild(main);
+      var rm = make('button', 'link-btn', '✕');
+      rm.type = 'button';
+      rm.setAttribute('aria-label', p.kind + ' 장소 빼기');
+      rm.addEventListener('click', function () {
+        state.places.splice(state.places.indexOf(p), 1);
+        if (state.placeView === p.id) { state.placeView = null; if (state.view === 'commute') closeDetail(); }
+        renderAll(); renderSetupPlaces();
+      });
+      li.appendChild(rm);
+      box.appendChild(li);
+    });
+    var pc = $('mb-places-count'); if (pc) pc.textContent = String(state.places.length);
   }
 
   /* =========================================================
@@ -556,7 +611,8 @@
       ];
     }
     if (view === 'commute') {
-      var route = state.commute.route;
+      var vp = state.places.filter(function (x) { return x.id === state.placeView; })[0];
+      var route = vp && vp.route;
       return [
         ['출처', route ? sourceLine(route.source) : '카카오 대중교통 경로(실시간)'],
         ['계산', '경로 중 가장 빨리 가는 경로로 계산해요. 요금은 정가 기준이고 정기권·할인은 반영하지 않았어요. 한 달 교통비 = 편도 × 2 × 주 횟수 × ' + WEEKS_PER_MONTH + '주.'],
@@ -639,10 +695,11 @@
       if (sw) snap.subway = { name: sw.name, walk_min: sw.walk_min, distance_m: sw.distance_m };
       if (bus) snap.bus = { walk_min: bus.walk_min, distance_m: bus.distance_m };
     }
-    var c = state.commute;
-    if (c.status === 'ok') {
-      snap.commute = { minutes: c.route.total_time_min, transfers: c.route.transfers, days: Number(el.commuteDays.value) };
-      if (c.route.fare_won != null) snap.commute.monthly_won = monthlyFare(c.route);
+    // 주요 장소 중 경로를 찾은 첫 번째 곳 (장소 이름은 보내지 않는다)
+    var c = state.places.filter(function (x) { return x.status === 'ok'; })[0];
+    if (c) {
+      snap.commute = { minutes: c.route.total_time_min, transfers: c.route.transfers, days: c.days };
+      if (c.route.fare_won != null) snap.commute.monthly_won = monthlyFare(c.route, c.days);
     }
     if (state.noise.status === 'ok' && state.noise.data.status === 'ok') {
       snap.noise = { day: state.noise.data.day_avg_db, night: state.noise.data.night_avg_db };
@@ -657,8 +714,9 @@
 
   function updateSaveButton() {
     var saved = !!currentCandidate();
-    el.saveBtn.textContent = saved ? '✓ ' + state.current.name + ' 저장됨' : '♡ ' + (state.current ? state.current.name + ' ' : '') + '후보로 저장';
-    el.saveBtn.disabled = saved || !state.current;
+    el.saveBtn.textContent = saved ? '✓ 후보에 저장됨 · 빼기' : '♡ 이 집 후보로 저장';
+    el.saveBtn.classList.toggle('is-saved', saved);
+    el.saveBtn.disabled = !state.current;
     updateMenubar();
   }
 
@@ -667,10 +725,10 @@
    * 저장하지 않은 동네의 메모·요약은 '초안'(state.draft)으로 화면 메모리에만 둔다.
    * ========================================================= */
   var mb = {
-    areaBtn: $('mb-area-btn'), areaName: $('mb-area-name'), areaList: $('mb-area-list'),
-    noteBtn: $('mb-note-btn'), saveBtn: $('mb-save-btn'), candsBtn: $('mb-cands-btn'), count: $('mb-cands-count'),
+    areaBtn: null, areaName: null, areaList: null, noteBtn: null, saveBtn: null,
+    candsBtn: null, count: $('mb-cands-count'), placesBtn: $('mb-places-btn'), hello: $('mb-hello'),
     note: $('mb-note'), noteTitle: $('mb-note-title'), noteAi: $('mb-note-ai'), noteMemo: $('mb-note-memo'),
-    noteSave: $('mb-note-save'), noteClose: $('mb-note-close')
+    noteSave: null, noteClose: null
   };
 
   function currentDraft() {
@@ -683,13 +741,11 @@
   function noteHolder() { return currentCandidate() || currentDraft(); }
 
   function updateMenubar() {
-    if (!mb || !mb.areaName) return;
-    mb.areaName.textContent = state.current ? (state.current.kind === 'area' ? state.current.name : '검색한 주소') : '…';
-    var saved = !!currentCandidate();
-    mb.saveBtn.textContent = saved ? '✓ 저장됨' : '♡ 저장';
-    mb.saveBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
-    mb.saveBtn.disabled = !state.current;
-    mb.count.textContent = String(state.candidates.length);
+    if (mb.count) mb.count.textContent = String(state.candidates.length);
+    if (el.homeName) el.homeName.textContent = state.current ? state.current.name : '…';
+    if (mb.hello) mb.hello.textContent = state.nickname ? state.nickname + '님 안녕하세요' : '';
+    var ht = $('hero-title');
+    if (ht) ht.textContent = state.nickname ? state.nickname + '님, 자취 전에 동네를 미리 살아 보세요' : '자취 전에 동네를 미리 살아 보세요';
   }
 
   var flashTimer = null;
@@ -703,7 +759,7 @@
     if (!mb.note || mb.note.hidden || !state.current) return;
     var holder = noteHolder();
     var saved = !!currentCandidate();
-    mb.noteTitle.textContent = '메모 > ' + state.current.name;
+    mb.noteTitle.textContent = state.current.name + (saved ? '' : ' · 저장 전');
     var box = mb.noteAi;
     box.textContent = '';
     var head = make('div', 'cand-box-head');
@@ -722,8 +778,6 @@
       if (holder.ai.by === 'code') box.appendChild(make('p', 'cand-ai-note', '기본 문장 · ' + holder.ai.reason));
     }
     if (document.activeElement !== mb.noteMemo) mb.noteMemo.value = holder.memo || '';
-    mb.noteSave.textContent = saved ? '✓ ' + state.current.name + ' 저장됨' : '♡ ' + state.current.name + ' 후보로 저장';
-    mb.noteSave.disabled = saved;
   }
 
   // 메모 창에서 요약 만들기: 보내는 것은 수치뿐 (내 메모는 보내지 않는다)
@@ -741,55 +795,22 @@
       holder.ai = { status: 'error', reason: err.message };
     }).then(function () {
       renderNote();
-      if (cand && cand.aiBox && state.candidates.indexOf(cand) !== -1) renderAiBox(cand);
+      renderCandidates();
     });
   }
 
-  function setOpen(btn, panel, open) {
-    panel.hidden = !open;
-    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-  function closeMenus() {
-    if (mb.areaList) setOpen(mb.areaBtn, mb.areaList, false);
-  }
-  function closeNote() {
-    if (!mb.note || mb.note.hidden) return;
-    setOpen(mb.noteBtn, mb.note, false);
-    if (state.view === 'saved') renderCandidates();   // 메모 창에서 고친 메모를 후보 목록에도
-  }
-
-  if (mb.areaBtn) {
-    mb.areaBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      setOpen(mb.areaBtn, mb.areaList, mb.areaList.hidden);
-    });
-    mb.areaList.addEventListener('click', function (e) {
-      if (e.target.closest('.area-btn')) closeMenus();   // 동네를 고르면 목록을 닫는다
-      e.stopPropagation();
-    });
-    mb.noteBtn.addEventListener('click', function () {
-      if (mb.note.hidden) { setOpen(mb.noteBtn, mb.note, true); renderNote(); mb.noteMemo.focus({ preventScroll: true }); }
-      else closeNote();
-    });
-    mb.noteClose.addEventListener('click', closeNote);
-    mb.noteMemo.addEventListener('input', function () {
-      var holder = noteHolder();
-      if (holder) holder.memo = mb.noteMemo.value;
-    });
-    mb.noteSave.addEventListener('click', saveCurrent);
-    mb.saveBtn.addEventListener('click', function () {
-      if (currentCandidate()) { openDetail('saved'); return; }   // 이미 저장했으면 후보 창을 연다
-      if (saveCurrent()) flashMessage('♡ ' + state.current.name + '을(를) 후보로 저장했어요');
-    });
-    mb.candsBtn.addEventListener('click', function () { openDetail('saved'); });
-    document.addEventListener('click', closeMenus);
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closeMenus(); closeNote(); }
-    });
-  }
+  // 05 오른쪽 메모: 쓰는 대로 지금 동네(저장한 후보 또는 초안)에 붙는다
+  mb.noteMemo.addEventListener('input', function () {
+    var holder = noteHolder();
+    if (holder) holder.memo = mb.noteMemo.value;
+    var cand = currentCandidate();
+    if (cand) renderCandidates();
+  });
+  if (mb.placesBtn) mb.placesBtn.addEventListener('click', function () { openSetup(true); });
 
   function renderAiBox(cand) {
     var box = cand.aiBox;
+    if (!box) return;
     box.textContent = '';
     var head = make('div', 'cand-box-head');
     head.appendChild(make('span', 'badge-ai', '✨ AI가 만든 요약'));
@@ -825,43 +846,53 @@
     });
   }
 
+  function candLine(c) {
+    var s = c.snapshot || {}, parts = [];
+    if (s.rent_median != null) parts.push('월세 ' + s.rent_median + '만');
+    if (s.subway) parts.push('역 ' + s.subway.walk_min + '분');
+    if (s.noise) parts.push('밤 ' + s.noise.night + 'dB');
+    return parts.join(' · ') || '수치를 불러오는 중';
+  }
+
+  // 저장한 집으로 돌아가기: 저장할 때 기억해 둔 위치(화면 메모리)로 바로 이동
+  function goToCandidate(c) {
+    if (c.kind === 'area') {
+      var area = state.areas.filter(function (a) { return a.id === c.id; })[0];
+      if (area) selectArea(area);
+    } else if (c.loc) {
+      chooseHome(c.loc, c.name);
+    }
+  }
+
+  function removeCandidate(cand) {
+    state.candidates.splice(state.candidates.indexOf(cand), 1);
+    el.saveMsg.textContent = '';
+    renderCandidates();
+    updateSaveButton();
+    renderNote();
+  }
+
+  // 메모장 위 탭: 저장한 집들 + (아직 저장 안 했으면) 지금 보는 곳
   function renderCandidates() {
-    el.savedList.textContent = '';
-    el.savedEmpty.hidden = state.candidates.length > 0;
-    state.candidates.forEach(function (cand) {
-      var li = make('li', 'cand');
-      var head = make('div', 'cand-head');
-      head.appendChild(make('strong', 'cand-name', cand.name));
-      var remove = make('button', 'link-btn', '✕ 빼기');
-      remove.type = 'button';
-      remove.setAttribute('aria-label', cand.name + ' 후보에서 빼기');
-      remove.addEventListener('click', function () {
-        state.candidates.splice(state.candidates.indexOf(cand), 1);
-        el.saveMsg.textContent = '';
-        renderCandidates();
-        updateSaveButton();
-        renderCards();
-      });
-      head.appendChild(remove);
-      li.appendChild(head);
-
-      cand.aiBox = make('div', 'cand-box cand-ai');
-      li.appendChild(cand.aiBox);
-      renderAiBox(cand);
-
-      var memo = make('label', 'cand-box cand-memo');
-      memo.appendChild(make('span', 'badge-memo', '✏️ 내 메모'));
-      var ta = make('textarea');
-      ta.rows = 2;
-      ta.maxLength = 300;
-      ta.placeholder = '예: 대중교통이 잘 되어 있는데 소음이 심했어요';
-      ta.value = cand.memo;
-      ta.addEventListener('input', function () { cand.memo = ta.value; });
-      memo.appendChild(ta);
-      li.appendChild(memo);
-
-      el.savedList.appendChild(li);
+    var box = el.noteTabs;
+    if (!box) return;
+    box.textContent = '';
+    var cur = currentCandidate();
+    var tabs = state.candidates.slice();
+    if (state.current && !cur) tabs.push(null);   // null = 지금 보는 곳(저장 전)
+    tabs.forEach(function (cand) {
+      var isCur = cand ? cand === cur : true;
+      var t = make('button', 'note-tab' + (isCur ? ' is-current' : '') + (cand ? '' : ' is-draft'));
+      t.type = 'button';
+      t.setAttribute('role', 'tab');
+      t.setAttribute('aria-selected', isCur ? 'true' : 'false');
+      t.appendChild(make('span', 'note-tab-name', (cand ? '📁 ' : '🏠 ') + (cand ? cand.name : state.current.name)));
+      t.appendChild(make('span', 'note-tab-line', cand ? candLine(cand) : '저장 전'));
+      t.title = cand ? cand.name + ' — ' + candLine(cand) : '지금 보는 곳';
+      if (cand && !isCur) t.addEventListener('click', function () { goToCandidate(cand); });
+      box.appendChild(t);
     });
+    updateMenubar();
   }
 
   // 지금 동네를 후보로 저장한다. 저장 전에 메모 창에서 쓴 메모·AI 요약(초안)이 있으면 그대로 옮긴다.
@@ -876,6 +907,7 @@
     var draft = currentDraft();
     state.candidates.push({
       kind: state.current.kind, id: state.current.id, name: state.current.name,
+      loc: state.location,                 // 다시 돌아올 때 쓰는 위치 (화면 메모리에만)
       snapshot: buildSnapshot(),
       ai: draft && draft.ai ? draft.ai : { status: 'none' },
       memo: draft ? draft.memo : ''
@@ -884,12 +916,15 @@
     el.saveMsg.textContent = '';
     renderCandidates();
     updateSaveButton();
-    renderCards();
     renderNote();
     return true;
   }
 
-  el.saveBtn.addEventListener('click', saveCurrent);
+  // 저장 버튼: 저장 전이면 저장, 저장했으면 후보에서 빼기
+  el.saveBtn.addEventListener('click', function () {
+    var cand = currentCandidate();
+    if (cand) removeCandidate(cand); else saveCurrent();
+  });
 
   /* =========================================================
    * 다시 그리기
@@ -902,13 +937,15 @@
     else if (state.view === 'life') renderLifeTiles();
     else if (state.view === 'transit') renderTransitTiles();
     else if (state.view === 'commute') renderCommute();
-    else if (state.view === 'saved') updateSaveButton();
   }
 
   function renderAll() {
     if (state.current) refreshCurrentSnapshot();   // 저장한 후보의 수치를 최신으로 (화면 메모리)
     renderCards();
+    renderPlaces();
     renderDetail();
+    renderCandidates();
+    renderNote();
   }
 
   /* =========================================================
@@ -990,68 +1027,139 @@
     });
   }
 
-  // 집 위치가 바뀌면 등록한 학교·직장까지 경로를 다시 찾는다
+  // 집 위치가 바뀌면 등록한 주요 장소까지 경로를 모두 다시 찾는다
   function setHome(loc) {
     state.home = loc ? { lat: loc.lat, lng: loc.lng } : null;
-    if (state.commute.dest) loadCommuteRoute();
+    state.places.forEach(loadPlaceRoute);
   }
 
-  function loadCommuteRoute() {
-    var seq = ++state.commuteSeq;
-    var c = state.commute;
-    c.route = null;
-    if (!state.home) {
-      c.status = 'error';
-      c.message = '집 위치를 먼저 찾아야 경로를 볼 수 있어요.';
-      renderAll();
-      return Promise.resolve();
-    }
-    c.status = 'loading';
-    renderAll();
-    return window.Api.getTransitRoute(state.home, c.dest).then(function (route) {
-      if (seq !== state.commuteSeq) return;
-      if (route.noRoute) { c.status = 'noroute'; c.message = route.message; }
-      else { c.status = 'ok'; c.route = route; c.message = ''; }
+  function loadPlaceRoute(p) {
+    var seq = p.seq = (p.seq || 0) + 1;
+    p.route = null;
+    if (!p.dest) return Promise.resolve();
+    if (!state.home) { p.status = 'error'; p.message = '집 위치를 먼저 찾아야 경로를 볼 수 있어요.'; renderAll(); return Promise.resolve(); }
+    p.status = 'loading';
+    // 도보 경로도 함께 (04에서 '도보 최저 시간'을 고르면 바로 보이게)
+    p.walk = { status: 'loading' };
+    window.Api.getWalkRoute(state.home, p.dest).then(function (w) {
+      if (seq !== p.seq) return;
+      p.walk = w.noRoute ? { status: 'none', message: w.message } : { status: 'ok', data: w };
       renderAll();
     }).catch(function (err) {
-      if (seq !== state.commuteSeq) return;
-      c.status = 'error';
-      c.message = err.message;
+      if (seq !== p.seq) return;
+      p.walk = { status: 'error', message: err.message };
+      renderAll();
+    });
+    renderAll();
+    return window.Api.getTransitRoute(state.home, p.dest).then(function (route) {
+      if (seq !== p.seq) return;
+      if (route.noRoute) { p.status = 'noroute'; p.message = route.message; }
+      else { p.status = 'ok'; p.route = route; p.message = ''; }
+      renderAll();
+    }).catch(function (err) {
+      if (seq !== p.seq) return;
+      p.status = 'error';
+      p.message = err.message;
       renderAll();
     });
   }
 
-  el.commuteForm.addEventListener('submit', function (event) {
-    event.preventDefault();   // 입력한 장소가 주소창(URL)에 남지 않게 한다
-    var query = el.commuteInput.value.trim();
-    if (!query) {
-      el.commuteMsg.textContent = '학교나 직장 이름을 입력해 주세요.';
-      el.commuteInput.focus();
-      return;
-    }
-    var seq = ++state.commuteSeq;
-    var btn = el.commuteForm.querySelector('button[type=submit]');
-    btn.disabled = true;
-    el.commuteMsg.textContent = '장소를 찾는 중…';
-    window.Api.geocode(query).then(function (dest) {
-      if (seq !== state.commuteSeq) return;
-      if (dest.notFound) {
-        el.commuteMsg.textContent = '장소를 찾지 못했어요. 학교·회사 이름이나 도로명 주소로 적어 주세요.';
-        return;
-      }
-      el.commuteMsg.textContent = '';
-      state.commute.dest = dest;
-      return loadCommuteRoute();
-    }).catch(function (err) {
-      if (seq !== state.commuteSeq) return;
-      el.commuteMsg.textContent = err.message;
-    }).then(function () {
-      btn.disabled = false;
+  /* =========================================================
+   * 시작 창: ① 닉네임 → ② 주요 장소 (＋로 다시 열면 ②만)
+   * 닉네임·장소는 이 화면 메모리에만 둔다.
+   * ========================================================= */
+  var setup = {
+    dlg: $('setup'), title: $('setup-title'), close: $('setup-close'),
+    nick: $('setup-nick'), next: $('setup-next'), skip1: $('setup-skip1'),
+    kicker2: $('setup-kicker2'), form: $('place-form'), query: $('place-query'), days: $('place-days'),
+    msg: $('place-message'), list: $('setup-places'), done: $('setup-done'), kind: '학교',
+    results: $('place-results')
+  };
+
+  // 검색 결과를 목록으로 보여 주고, 누른 것을 onPick으로 넘긴다
+  function renderPickList(listEl, results, onPick) {
+    listEl.textContent = '';
+    results.forEach(function (r) {
+      var li = make('li');
+      var b = make('button', 'pick');
+      b.type = 'button';
+      b.appendChild(make('strong', null, r.name));
+      if (r.sub) b.appendChild(make('span', null, r.sub));
+      b.addEventListener('click', function () { onPick(r); });
+      li.appendChild(b);
+      listEl.appendChild(li);
+    });
+  }
+
+  function showStep(n) {
+    setup.dlg.querySelectorAll('.setup-step').forEach(function (s) { s.hidden = s.getAttribute('data-step') !== String(n); });
+    (n === 1 ? setup.nick : setup.query).focus();
+  }
+
+  function openSetup(onlyPlaces) {
+    setup.title.textContent = onlyPlaces ? '주요 장소 추가' : '시작하기';
+    setup.kicker2.hidden = !!onlyPlaces;
+    setup.done.textContent = onlyPlaces ? '다 넣었어요' : '동네 보러 가기';
+    setup.msg.textContent = '';
+    setup.results.textContent = '';
+    renderSetupPlaces();
+    if (!setup.dlg.open) setup.dlg.showModal();
+    showStep(onlyPlaces ? 2 : 1);
+  }
+
+  function renderSetupPlaces() {
+    setup.list.textContent = '';
+    state.places.forEach(function (p) {
+      setup.list.appendChild(make('li', null, (PLACE_ICON[p.kind] || '📍') + ' ' + p.kind + ' · ' +
+        (p.dest ? (p.dest.place_name || p.dest.label) : p.query) + ' · 주 ' + p.days + '일'));
+    });
+  }
+
+  setup.dlg.querySelectorAll('.kind-chip').forEach(function (b) {
+    b.addEventListener('click', function () {
+      setup.kind = b.getAttribute('data-kind');
+      setup.dlg.querySelectorAll('.kind-chip').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      setup.query.focus();
     });
   });
+  function saveNick() { state.nickname = setup.nick.value.trim().slice(0, 12); updateMenubar(); }
+  setup.next.addEventListener('click', function () { saveNick(); showStep(2); });
+  setup.nick.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveNick(); showStep(2); } });
+  setup.skip1.addEventListener('click', function () { showStep(2); });
+  setup.done.addEventListener('click', function () { setup.dlg.close(); });
+  setup.close.addEventListener('click', function () { setup.dlg.close(); });
+  // 창을 닫으면(Esc 포함) 지도 크기를 다시 맞춘다
+  setup.dlg.addEventListener('close', function () { setTimeout(window.MapView.relayout, 50); });
+  el.placesAdd.addEventListener('click', function () { openSetup(true); });
+  el.routeMode.addEventListener('change', function () { state.routeMode = el.routeMode.value; renderAll(); });
 
-  // 주 횟수를 바꾸면 다시 부르지 않고 계산만 새로 한다
-  el.commuteDays.addEventListener('change', renderAll);
+  // 엔터나 '검색'은 후보만 보여 준다. 목록에서 골라야 등록된다.
+  setup.form.addEventListener('submit', function (event) {
+    event.preventDefault();   // 입력한 장소가 주소창(URL)에 남지 않게 한다
+    var query = setup.query.value.trim();
+    if (!query) { setup.msg.textContent = '장소 이름이나 주소를 입력해 주세요.'; setup.query.focus(); return; }
+    var btn = setup.form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    setup.msg.textContent = '찾는 중…';
+    setup.results.textContent = '';
+    window.Api.searchPlaces(query).then(function (res) {
+      if (!res.results.length) { setup.msg.textContent = '찾지 못했어요. 이름이나 도로명 주소로 적어 주세요.'; return; }
+      setup.msg.textContent = '아래에서 맞는 곳을 골라 주세요.';
+      renderPickList(setup.results, res.results, function (r) {
+        var kind = setup.kind, days = Number(setup.days.value);
+        var p = { id: ++state.placeSeq, kind: kind, query: query, days: days, dest: r, route: null, status: 'none', message: '' };
+        state.places.push(p);
+        setup.msg.textContent = '✓ ' + kind + ' · ' + r.name + ' 추가했어요. 더 넣거나 아래 버튼을 눌러 주세요.';
+        setup.results.textContent = '';
+        setup.query.value = '';
+        setup.query.focus();
+        renderSetupPlaces();
+        loadPlaceRoute(p);
+      });
+    }).catch(function (err) {
+      setup.msg.textContent = err.message;
+    }).then(function () { btn.disabled = false; });
+  });
 
   function locationNotAvailable(message) {
     state.location = null;
@@ -1074,7 +1182,8 @@
     state.current = current;
     state.info = info;
     state.lifeType = null;
-    el.mapTitle.textContent = '지도 > ' + current.name;   // 지도 창 제목에 지금 보는 동네
+    el.mapTitle.textContent = '지도 > ' + current.name;
+    closeHomeDrop();
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();
@@ -1128,34 +1237,43 @@
     });
   }
 
+  function openHomeDrop(open) {
+    el.homeDrop.hidden = !open;
+    el.homeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) el.input.focus();
+  }
+  function closeHomeDrop() { if (el.homeDrop) openHomeDrop(false); }
+  el.homeBtn.addEventListener('click', function (e) { e.stopPropagation(); openHomeDrop(el.homeDrop.hidden); });
+  el.homeDrop.addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', closeHomeDrop);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeHomeDrop(); });
+
+  // 고른 위치를 집으로: 예시 데이터(경사도)만 받아 오고, 위치는 고른 결과를 그대로 쓴다
+  function chooseHome(loc, name) {
+    var seq = ++state.lookupSeq;
+    return window.Api.getPlaceInfo(name).then(function (info) {
+      if (seq !== state.lookupSeq) return;
+      el.formMsg.textContent = '';
+      el.homeResults.textContent = '';
+      showCurrent({ kind: 'address', id: null, name: name }, info);   // 동네 칩 선택은 풀린다
+      loadAll(loc, seq);
+    });
+  }
+
+  // 엔터나 '검색'은 후보만 보여 준다. 목록에서 골라야 집이 바뀐다.
   el.form.addEventListener('submit', function (event) {
     event.preventDefault();   // 주소가 주소창(URL)에 남지 않게 한다
     var address = el.input.value.trim();
-    if (!address) {
-      el.formMsg.textContent = '주소를 입력해 주세요.';
-      el.input.focus();
-      return;
-    }
-    var seq = ++state.lookupSeq;
+    if (!address) { el.formMsg.textContent = '주소나 건물 이름을 입력해 주세요.'; el.input.focus(); return; }
     var submitBtn = el.form.querySelector('button[type=submit]');
     el.formMsg.textContent = '찾는 중…';
+    el.homeResults.textContent = '';
     submitBtn.disabled = true;
-
-    window.Api.geocode(address).then(function (loc) {
-      if (seq !== state.lookupSeq) return;
-      if (loc.notFound) {
-        el.formMsg.textContent = NOT_FOUND_MSG;   // 지금 보던 화면은 그대로 둔다
-        el.input.focus();
-        return;
-      }
-      return window.Api.getPlaceInfo(address).then(function (info) {
-        if (seq !== state.lookupSeq) return;
-        el.formMsg.textContent = '';
-        showCurrent({ kind: 'address', id: null, name: address }, info);   // 동네 칩 선택은 풀린다
-        loadAll(loc, seq);
-      });
+    window.Api.searchPlaces(address).then(function (res) {
+      if (!res.results.length) { el.formMsg.textContent = NOT_FOUND_MSG; el.input.focus(); return; }
+      el.formMsg.textContent = '아래에서 맞는 곳을 골라 주세요.';
+      renderPickList(el.homeResults, res.results, function (r) { chooseHome(r, r.name); });
     }).catch(function (err) {
-      if (seq !== state.lookupSeq) return;
       el.formMsg.textContent = err.message;
     }).then(function () {
       submitBtn.disabled = false;
@@ -1179,6 +1297,7 @@
   window.MapView.mountFilters($('map-filters'));
   renderCandidates();
   renderAll();
+  openSetup(false);   // 처음 들어오면 닉네임 → 주요 장소 (건너뛸 수 있음)
   window.Api.getAreas().then(function (areas) {
     state.areas = areas;
     var first = areas.filter(function (a) { return a.id === DEFAULT_AREA_ID; })[0] || areas[0];

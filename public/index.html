@@ -6,88 +6,152 @@
   <title>미리보기.zip > 자취 동네 미리보기</title>
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <!-- 화면 파일 버전: 바꿀 때마다 v= 값을 올리면 브라우저가 예전 파일 대신 새 파일을 받는다 -->
-  <link rel="stylesheet" href="css/style.css?v=20261127g">
+  <link rel="stylesheet" href="css/style.css?v=20261128f">
 </head>
 <body>
-  <!-- 옛 컴퓨터 바탕화면의 메뉴 막대: 동네 고르기 · 주소 검색 · 메모·AI 요약 · 저장 · 내 후보 · 시계 -->
+  <!-- 메뉴 막대: 브랜드 · 🏠 내 집(바꾸기) · 닉네임 · 📍 주요 장소 · 시계 -->
   <nav class="menubar" aria-label="메뉴">
     <span class="menubar-brand"><img src="icons/favicon.png" alt="" width="22" height="22"><span class="mb-brand-text">미리보기.zip</span></span>
 
     <div class="mb-menu">
-      <button type="button" class="menubar-item mb-area-btn" id="mb-area-btn" aria-expanded="false" aria-controls="mb-area-list">
-        <span class="mb-label">동네</span> <b id="mb-area-name">…</b> ▾
+      <button type="button" class="menubar-item mb-home-btn" id="mb-home-btn" aria-expanded="false" aria-controls="mb-home-drop">
+        🏠 <span class="mb-label">내 집</span> <b id="mb-home-name">…</b> ▾
       </button>
-      <div class="mb-drop" id="mb-area-list" hidden>
+      <div class="mb-drop home-drop" id="mb-home-drop" hidden>
+        <form id="address-form" class="row-form home-search" novalidate>
+          <label for="address-input" class="sr-only">집 주소나 건물 이름</label>
+          <input id="address-input" name="address" type="text" autocomplete="off" placeholder="집 주소나 건물 이름" maxlength="100">
+          <button type="submit" class="btn btn-primary btn-small">검색</button>
+        </form>
+        <p id="form-message" class="message" role="status" aria-live="polite"></p>
+        <ul id="home-results" class="pick-list" aria-label="검색 결과에서 고르기"></ul>
+        <p class="drop-label">또는 동네 고르기</p>
         <div id="area-buttons" class="area-buttons" role="group" aria-label="동네 고르기"></div>
       </div>
     </div>
 
-    <form id="address-form" class="mb-search" novalidate>
-      <label for="address-input" class="sr-only">집 주소</label>
-      <input id="address-input" name="address" type="text" autocomplete="off" placeholder="집 주소 검색" maxlength="100">
-      <button type="submit" class="mb-search-btn" aria-label="주소로 보기">보기</button>
-    </form>
-
-    <button type="button" class="menubar-item" id="mb-note-btn" aria-expanded="false" aria-controls="mb-note">✏️ 메모<span class="mb-long">·AI 요약</span></button>
-    <button type="button" class="menubar-item mb-save" id="mb-save-btn">♡ 저장</button>
-    <button type="button" class="menubar-item" id="mb-cands-btn"><span class="mb-long">내 </span>후보 <span class="mb-count" id="mb-cands-count">0</span></button>
+    <span class="mb-hello" id="mb-hello"></span>
+    <button type="button" class="menubar-item" id="mb-places-btn">📍 주요 장소 <span class="mb-count" id="mb-places-count">0</span> ＋</button>
     <span class="menubar-clock" id="menubar-clock" aria-hidden="true"></span>
   </nav>
-  <p id="form-message" class="mb-message" role="status" aria-live="polite"></p>
 
-  <!-- 지금 보는 동네의 메모·AI 요약 (저장하지 않아도 바로 쓸 수 있다) -->
-  <section class="win mb-note" id="mb-note" aria-labelledby="mb-note-title" hidden>
-    <div class="win-bar">
-      <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      <h2 class="win-title" id="mb-note-title">메모</h2>
-      <button type="button" class="detail-close" id="mb-note-close" aria-label="메모 창 닫기">✕</button>
-    </div>
-    <div class="win-body">
-      <div class="cand-box cand-ai" id="mb-note-ai"></div>
-      <label class="cand-box cand-memo">
-        <span class="badge-memo">✏️ 내 메모</span>
-        <textarea id="mb-note-memo" rows="3" maxlength="300" placeholder="예: 대중교통이 잘 되어 있는데 소음이 심했어요"></textarea>
-      </label>
-      <button type="button" class="btn btn-primary btn-save" id="mb-note-save">♡ 후보로 저장</button>
-      <p class="hint">내 메모는 AI에 보내지 않아요. 저장하면 '내 후보'에서 다른 동네와 함께 볼 수 있어요.</p>
-    </div>
-  </section>
-
-  <header class="topbar">
-    <div class="brand">
-      <h1><img src="icons/logo.png" alt="미리보기.zip" class="brand-logo" width="440" height="365"></h1>
-      <div>
-        <p class="tagline">주소만 넣으면 그 동네의 월세, 편의시설, 교통을 한눈에 볼 수 있어요</p>
-      </div>
-    </div>
-    <!-- 규칙: 참고용 안내 + 예시 데이터 안내 (노란 띠는 이것 하나) -->
-    <p class="notice-pill" role="note">참고용 정보이며 계약 판단을 대신하지 않습니다 · <b>예시 데이터</b> 표시가 붙은 숫자(경사도)는 화면 확인용이에요</p>
-  </header>
-
-  <!-- 메인: 지도 · 요약 폴더 6개 (동네 고르기·주소 검색은 맨 위 메뉴 막대로 옮김) -->
-  <main class="layout">
-    <!-- 지도 (컴퓨터에서는 왼쪽에 고정) -->
-    <div class="map-wrap win win-map">
-      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title" id="map-title">지도</span></div>
-      <div class="map-box">
-        <div id="map" class="map-canvas" aria-label="지도"></div>
+  <!-- 한 화면: 왼쪽 지도 | 가운데 정보·주요 장소 | 오른쪽 메모장 -->
+  <main class="page3">
+    <!-- 왼쪽: 지도 -->
+    <section class="win sec s02 map-wrap col-map" aria-labelledby="map-title">
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="map-title">지도</h2></div>
+      <div class="win-body s02-body">
         <div id="map-filters" class="map-filters" role="group" aria-label="지도에 보일 종류"></div>
-        <p id="map-status" class="map-status" role="status" aria-live="polite">지도를 불러오는 중…</p>
+        <div class="map-box">
+          <div id="map" class="map-canvas" aria-label="지도"></div>
+          <p id="map-status" class="map-status" role="status" aria-live="polite">지도를 불러오는 중…</p>
+        </div>
+        <!-- 규칙: 참고용 안내 + 예시 데이터 안내 -->
+        <p class="notice-line" role="note">참고용 정보이며 계약 판단을 대신하지 않습니다 · <b>예시 데이터</b> 표시(경사도)는 화면 확인용이에요</p>
       </div>
+    </section>
+
+    <!-- 가운데: 월세와 생활환경 + 주요 장소까지 -->
+    <div class="col-mid">
+      <section class="win sec s03" aria-labelledby="s03-title">
+        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s03-title">월세와 생활환경</h2></div>
+        <div class="win-body">
+          <div class="stat-tiles">
+            <button type="button" class="card stat" data-view="rent" id="card-rent"></button>
+            <button type="button" class="card stat" data-view="noise" id="card-noise"></button>
+            <button type="button" class="card stat" data-view="life" id="card-life"></button>
+            <button type="button" class="card stat" data-view="noise" id="card-slope"></button>
+          </div>
+          <div class="near-rows">
+            <button type="button" class="near-row" data-view="transit" id="row-bus"></button>
+            <button type="button" class="near-row" data-view="transit" id="row-subway"></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="win sec s04" aria-labelledby="s04-title">
+        <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="s04-title">주요 장소까지</h2>
+          <label for="route-mode" class="sr-only">표시 경로</label>
+          <select id="route-mode" class="route-mode">
+            <option value="transit" selected>대중교통 최저 시간</option>
+            <option value="walk">도보 최저 시간</option>
+          </select>
+          <button type="button" class="win-plus" id="places-add" aria-label="주요 장소 추가">＋</button></div>
+        <div class="win-body">
+          <ul id="places-list" class="places-list"></ul>
+          <p class="hint" id="places-hint">＋로 학교·직장·알바를 넣으면 걸리는 시간과 한 달 교통비가 바로 나와요.</p>
+        </div>
+      </section>
     </div>
 
-    <!-- 요약 폴더 6개: 폴더 한 개에 숫자 하나 + 한 줄 설명. 누르면 상세 창이 열린다 -->
-    <section class="cards" aria-label="동네 요약">
-      <button type="button" class="card card-rent" data-view="rent" data-file="월세.zip" id="card-rent"></button>
-      <button type="button" class="card card-commute" data-view="commute" data-file="통학.zip" id="card-commute"></button>
-      <button type="button" class="card card-life" data-view="life" data-file="생활편의.zip" id="card-life"></button>
-      <button type="button" class="card card-transit" data-view="transit" data-file="교통.zip" id="card-transit"></button>
-      <button type="button" class="card card-noise" data-view="noise" data-file="소음.zip" id="card-noise"></button>
-      <button type="button" class="card card-saved" data-view="saved" data-file="후보 폴더" id="card-saved"></button>
+    <!-- 오른쪽: 메모장 (집별로 AI 요약 + 내 메모) -->
+    <section class="win notepad col-note" id="mb-note" aria-labelledby="mb-note-title">
+      <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title">📝 메모장</h2></div>
+      <div class="note-tabs" id="note-tabs" role="tablist" aria-label="집 고르기"></div>
+      <div class="win-body note-body">
+        <h3 class="note-title" id="mb-note-title">메모</h3>
+        <button type="button" id="save-btn" class="btn btn-primary btn-save">♡ 이 집 후보로 저장</button>
+        <p id="save-message" class="message" role="status" aria-live="polite"></p>
+        <div class="cand-box cand-ai" id="mb-note-ai"></div>
+        <label class="cand-box cand-memo note-memo">
+          <span class="badge-memo">✏️ 내 메모</span>
+          <textarea id="mb-note-memo" maxlength="500" placeholder="예: 대중교통이 잘 되어 있는데 소음이 심했어요"></textarea>
+        </label>
+        <p class="hint">메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요. 후보는 3곳까지 저장할 수 있어요.</p>
+      </div>
     </section>
   </main>
 
-  <!-- 상세 화면: 휴대폰은 아래에서 올라오는 시트, 컴퓨터는 오른쪽 패널. 지도는 계속 보인다 -->
+  <!-- 처음 들어올 때 · 주요 장소 추가(＋): 같은 창을 쓴다 -->
+  <dialog id="setup" class="win setup" aria-labelledby="setup-title">
+    <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="setup-title">시작하기</h2>
+      <button type="button" class="detail-close" id="setup-close" aria-label="닫기">✕</button></div>
+    <div class="win-body">
+      <!-- 1단계: 닉네임 -->
+      <div class="setup-step" data-step="1">
+        <p class="setup-kicker">1 / 2</p>
+        <p class="setup-q">뭐라고 불러 드릴까요?</p>
+        <label for="setup-nick" class="sr-only">닉네임</label>
+        <input id="setup-nick" class="setup-input" type="text" maxlength="12" autocomplete="off" placeholder="닉네임 (예: 혜주)">
+        <p class="hint">닉네임은 이 화면에서 인사말로만 쓰고 어디에도 저장하지 않아요.</p>
+        <div class="setup-actions">
+          <button type="button" class="btn btn-soft" id="setup-skip1">건너뛰기</button>
+          <button type="button" class="btn btn-primary" id="setup-next">다음</button>
+        </div>
+      </div>
+      <!-- 2단계: 주요 장소 -->
+      <div class="setup-step" data-step="2">
+        <p class="setup-kicker" id="setup-kicker2">2 / 2</p>
+        <p class="setup-q">자주 가는 곳을 알려 주세요</p>
+        <div class="kind-chips" role="group" aria-label="장소 종류">
+          <button type="button" class="kind-chip" data-kind="학교" aria-pressed="true">🏫 학교</button>
+          <button type="button" class="kind-chip" data-kind="직장" aria-pressed="false">💼 직장</button>
+          <button type="button" class="kind-chip" data-kind="알바" aria-pressed="false">🧋 알바</button>
+          <button type="button" class="kind-chip" data-kind="기타" aria-pressed="false">📍 기타</button>
+        </div>
+        <form id="place-form" class="setup-form" novalidate>
+          <label for="place-query" class="sr-only">장소 이름 또는 주소</label>
+          <input id="place-query" class="setup-input" type="text" maxlength="100" autocomplete="off" placeholder="이름이나 주소 (예: 연세대학교)">
+          <label for="place-days" class="sr-only">일주일에 가는 날</label>
+          <select id="place-days" class="setup-select">
+            <option value="1">주 1일</option><option value="2">주 2일</option><option value="3">주 3일</option>
+            <option value="4">주 4일</option><option value="5" selected>주 5일</option><option value="6">주 6일</option>
+            <option value="7">주 7일</option>
+          </select>
+          <button type="submit" class="btn btn-soft">검색</button>
+        </form>
+        <p id="place-message" class="message" role="status" aria-live="polite"></p>
+        <ul id="place-results" class="pick-list" aria-label="검색 결과에서 고르기"></ul>
+        <ul id="setup-places" class="setup-places"></ul>
+        <p class="hint">입력한 장소는 경로를 찾는 데만 쓰고 저장하지 않아요. 나중에 맨 위 '📍 주요 장소'나 ＋로 더 넣을 수 있어요.</p>
+        <div class="setup-actions">
+          <button type="button" class="btn btn-primary" id="setup-done">동네 보러 가기</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 상세 창: 휴대폰은 아래에서 올라오는 시트, 컴퓨터는 오른쪽 패널 -->
   <aside id="detail" class="detail" role="dialog" aria-modal="false" aria-labelledby="detail-title" inert>
     <div class="detail-grab" aria-hidden="true"></div>
     <div class="detail-head win-bar">
@@ -104,20 +168,6 @@
       </section>
 
       <section class="view" data-view="commute" hidden>
-        <form id="commute-form" class="row-form commute-row" novalidate>
-          <label for="commute-input" class="sr-only">학교나 직장 (이름 또는 주소)</label>
-          <input id="commute-input" name="commute" type="text" autocomplete="off"
-                 placeholder="학교·직장 (예: 연세대학교)" maxlength="100">
-          <label for="commute-days" class="sr-only">일주일에 가는 날</label>
-          <select id="commute-days">
-            <option value="1">주 1일</option><option value="2">주 2일</option><option value="3">주 3일</option>
-            <option value="4">주 4일</option><option value="5" selected>주 5일</option><option value="6">주 6일</option>
-            <option value="7">주 7일</option>
-          </select>
-          <button type="submit" class="btn btn-soft">등록</button>
-        </form>
-        <p id="commute-message" class="message" role="status" aria-live="polite"></p>
-        <p class="hint">입력한 학교·직장은 경로를 찾는 데만 쓰고 저장하지 않아요.</p>
         <div id="commute-result" class="commute-card"></div>
       </section>
 
@@ -134,20 +184,12 @@
         <div id="noise-detail"></div>
         <div id="stats" class="mini-stats"></div>
       </section>
-
-      <section class="view" data-view="saved" hidden>
-        <button type="button" id="save-btn" class="btn btn-primary btn-save">♡ 후보로 저장</button>
-        <p id="save-message" class="message" role="status" aria-live="polite"></p>
-        <p id="saved-empty" class="hint">아직 저장한 후보가 없어요. 위 버튼으로 지금 보는 동네를 저장해 보세요.</p>
-        <ul id="saved-list" class="cand-list"></ul>
-        <p class="hint">후보와 메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요.</p>
-      </section>
     </div>
   </aside>
 
-  <script src="js/sample-data.js?v=20261127g"></script>
-  <script src="js/api.js?v=20261127g"></script>
-  <script src="js/map.js?v=20261127g"></script>
-  <script src="js/app.js?v=20261127g"></script>
+  <script src="js/sample-data.js?v=20261128f"></script>
+  <script src="js/api.js?v=20261128f"></script>
+  <script src="js/map.js?v=20261128f"></script>
+  <script src="js/app.js?v=20261128f"></script>
 </body>
 </html>

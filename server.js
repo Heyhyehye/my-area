@@ -881,6 +881,78 @@ app.post('/api/summary', async (req, res) => {
   return res.json({ text: fallback, by: 'code', reason });
 });
 
+/* ---------- 장소 후보 검색 (집 주소·주요 장소 고르기) ---------- */
+// 엔터 한 번에 첫 결과로 정하지 않고, 후보를 여러 개 보여 주고 사용자가 고르게 한다.
+// 공식 문서: 카카오 로컬 — 주소 검색(size 최대 30), 키워드 검색(size 최대 15). 결과는 저장하지 않는다.
+const PLACE_SEARCH_MAX = 6;
+app.post('/api/place-search', async (req, res) => {
+  const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+  if (!query || query.length > MAX_QUERY_LENGTH) return res.status(400).json({ error: 'BAD_QUERY', message: '이름이나 주소를 입력해 주세요.' });
+  if (!process.env.KAKAO_REST_API_KEY) return res.status(500).json({ error: 'CONFIG_MISSING', message: '위치 검색 설정이 아직 없어요.' });
+  const get = async (kind, size) => {
+    const url = `${KAKAO_LOCAL}/${kind}.json?` + new URLSearchParams({ query, size: String(size) });
+    const r = await fetch(url, { headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) { const err = new Error('KAKAO_ERROR'); err.status = r.status; throw err; }
+    return (await r.json()).documents || [];
+  };
+  try {
+    const [addrs, places] = await Promise.all([get('address', 3), get('keyword', 6)]);
+    const list = [];
+    addrs.forEach(d => list.push({
+      name: d.road_address?.address_name || d.address_name,
+      sub: d.road_address ? d.address_name : '주소',
+      lat: Number(d.y), lng: Number(d.x),
+      label: d.road_address?.address_name || d.address_name, source: '카카오 로컬 API(주소 검색)'
+    }));
+    places.forEach(d => list.push({
+      name: d.place_name,
+      sub: d.road_address_name || d.address_name,
+      lat: Number(d.y), lng: Number(d.x),
+      place_name: d.place_name, label: d.road_address_name || d.address_name, source: '카카오 로컬 API(키워드 검색)'
+    }));
+    res.json({ results: list.filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng)).slice(0, PLACE_SEARCH_MAX) });
+  } catch (err) {
+    return kakaoFailed(res, err);
+  }
+});
+
+/* ---------- 주요 장소까지 도보 (카카오 도보 경로, 실시간) ---------- */
+// 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (도보 경로 조회)
+//   GET https://dapi.kakao.com/v2/routing/walk  start_x,start_y,end_x,end_y
+//   응답: status, route.properties.totalDistance(m)·totalTime(초)·landingUrl
+const WALK_MESSAGES = {
+  SAME_POINT: '집과 같은 위치예요.',
+  TOO_FAR_AWAY: '걸어가기에는 너무 멀어요.',
+  START_LINK_NOT_FOUND: '집 근처 길을 찾지 못했어요.',
+  END_LINK_NOT_FOUND: '도착지 근처 길을 찾지 못했어요.'
+};
+app.post('/api/walk-route', async (req, res) => {
+  const from = validLatLng(req.body?.from), to = validLatLng(req.body?.to);
+  if (!from || !to) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  if (!process.env.KAKAO_REST_API_KEY) return res.status(500).json({ error: 'CONFIG_MISSING', message: '경로 검색 설정이 아직 없어요.' });
+  try {
+    const url = 'https://dapi.kakao.com/v2/routing/walk?' + new URLSearchParams({
+      start_x: String(from.lng), start_y: String(from.lat), end_x: String(to.lng), end_y: String(to.lat)
+    });
+    const r = await fetch(url, { headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) { const err = new Error('KAKAO_ERROR'); err.status = r.status; throw err; }
+    const body = await r.json();
+    if (body.status !== 'OK' || !body.route) {
+      return res.status(404).json({ error: 'NO_ROUTE', status: body.status, message: WALK_MESSAGES[body.status] || '도보 경로를 찾지 못했어요.' });
+    }
+    const pr = body.route.properties;
+    res.json({
+      total_time_min: Math.max(1, Math.round(pr.totalTime / 60)),   // 초 → 분 (코드가 계산)
+      distance_m: pr.totalDistance,
+      landing_url: pr.landingUrl || null,
+      source: { name: '카카오 도보 경로(실시간)', as_of: `${nowKst()} 조회`, is_sample: false }
+    });
+  } catch (err) {
+    console.error('카카오 도보 경로 실패:', err.status || err.name);
+    return res.status(502).json({ error: 'KAKAO_ERROR', message: '도보 경로 검색이 잠시 안 돼요.' });
+  }
+});
+
 /* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
 // 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
 const ROUTE_MESSAGES = {

@@ -264,7 +264,7 @@
     var bounds = new kakao.maps.LatLngBounds();
     if (center) bounds.extend(center);
     near.forEach(function (it) { bounds.extend(it.position); });
-    map.setBounds(bounds, activeGroup() ? 100 : 60, 32, 32, 32);   // 위쪽은 종류 버튼 줄(1~2줄) 자리만큼 더 띄운다
+    map.setBounds(bounds, 40, 32, 32, 32);   // 종류 칩은 지도 바깥(위)에 있어서 여백은 조금만
     if (map.getLevel() > FIT_MAX_LEVEL) map.setLevel(FIT_MAX_LEVEL, { anchor: center || near[0].position });
   }
 
@@ -480,6 +480,8 @@
     show: show, showPlaces: showPlaces, clearPlaces: clearPlaces,
     iconFor: iconFor, mountFilters: mountFilters, focusPlace: focusPlace,
     setFilter: function (key) { setFilter(key, true); },
-    getFilter: function () { return filter; }
+    getFilter: function () { return filter; },
+    // 지도 상자 크기가 바뀐 뒤(창을 닫는 등) 카카오맵이 크기를 다시 맞추게 한다 (공식 문서: relayout)
+    relayout: function () { if (map) { map.relayout(); if (center) map.setCenter(center); } }
   };
 })();
