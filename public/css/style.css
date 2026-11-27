@@ -1,26 +1,28 @@
-/* 동네 미리보기 — 깔끔하고 귀여운 스타일
- * - 부드러운 파스텔 바탕, 둥근 카드, 지도와 같은 3D 아이콘
- * - 동네를 좋고 나쁨으로 보이게 하는 색(빨강·초록 판정색)은 쓰지 않는다. 카드 색은 구분용 파스텔만.
+/* 미리보기.zip — 로고와 같은 톤: 먹색(#2a2a28) + 따뜻한 미색, 스티커처럼 테두리 두른 납작한 모양
+ * - 색은 먹색·미색 두 가지가 중심. 지도 3D 아이콘과 카드 이모지만 색을 남긴다.
+ * - 동네를 좋고 나쁨으로 보이게 하는 색(빨강·초록 판정색)은 쓰지 않는다.
  * - 휴대폰: 위아래로 쌓기 / 컴퓨터(960px 이상): 왼쪽 지도 고정 + 오른쪽 정보
  * - 360px 폭에서도 가로 스크롤이 생기지 않게 한다. */
 
 :root {
-  --bg: #f4f5fb;
-  --surface: #ffffff;
-  --text: #23253a;
-  --muted: #6c7088;
-  --line: #e7e9f2;
-  --accent: #5b63e8;          /* 친근한 남보라 */
-  --accent-soft: #eef0ff;
-  --tint-rent: #f3efff;       /* 라벤더 */
-  --tint-time: #eaf4ff;       /* 하늘 */
-  --tint-fare: #fff3e8;       /* 복숭아 */
-  --tint-noise: #eefaf6;      /* 민트 */
-  --band-bg: #fff6d8;         /* 예시 데이터·참고용 안내 (노랑) */
-  --band-text: #6a5200;
-  --map-bg: #e6e8f0;
-  --radius: 20px;
-  --shadow: 0 1px 2px rgba(35, 40, 90, .04), 0 8px 24px rgba(35, 40, 90, .06);
+  --bg: #f1eee9;              /* 로고 바탕과 같은 색 */
+  --surface: #fbf9f5;         /* 스티커 미색 */
+  --text: #2a2a28;            /* 로고 먹색 */
+  --muted: #6e6a62;
+  --line: #e2ddd3;
+  --ink: #2a2a28;
+  --accent: #2a2a28;          /* 강조도 먹색 */
+  --accent-soft: #e9e4da;
+  --tint-rent: #fbf9f5;
+  --tint-time: #fbf9f5;
+  --tint-fare: #fbf9f5;
+  --tint-noise: #fbf9f5;
+  --band-bg: #f7ecc4;         /* 예시 데이터·참고용 안내 (규칙): 미색 톤의 연한 노랑 */
+  --band-text: #4a3f12;
+  --map-bg: #e6e1d8;
+  --radius: 22px;
+  --sticker: 0 3px 0 var(--ink);                 /* 스티커 그림자 (아래로 살짝) */
+  --shadow: 0 3px 0 var(--ink);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -743,3 +745,117 @@ body.detail-open { padding-bottom: 52vh; }     /* 휴대폰: 시트에 가려진
   .map-drop { animation: none; }
 }
 
+
+
+/* =========================================================
+ * 미리보기.zip 톤 (스티커 모양) — 부품별로 덮어쓴다
+ * ========================================================= */
+body { font-weight: 500; }
+.card-value, .tile-time, .kpi-value, .detail-head h2 { font-weight: 900; letter-spacing: -0.03em; }
+
+/* 맨 위: 로고 */
+.topbar { padding-top: 14px; }
+.brand { gap: 14px; }
+.brand-logo { height: 76px; width: auto; flex: none; display: block; }
+.tagline { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.notice-pill {
+  background: var(--band-bg);
+  color: var(--band-text);
+  border: 1.5px dashed var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .brand-logo { height: 62px; }
+  .tagline { font-size: 12.5px; }
+}
+
+/* 입력칸·버튼 */
+.row-form input, .row-form select {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  font-weight: 600;
+}
+.row-form input:focus, .row-form select:focus { border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.btn { border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--sticker); font-weight: 800; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.btn-primary { background: var(--ink); color: var(--surface); }
+.btn-primary:disabled { background: var(--accent-soft); color: var(--ink); box-shadow: none; }
+.btn-soft { background: var(--surface); color: var(--ink); }
+.btn-small { box-shadow: 0 2px 0 var(--ink); }
+
+/* 동네 칩 */
+.area-btn {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  font-weight: 700;
+}
+.area-btn:hover { border-color: var(--ink); background: #fff; }
+.area-btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.area-buttons { padding: 2px 2px 5px; }
+
+/* 지도 틀 */
+.map-box { border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
+.map-seg { background: var(--surface); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.map-seg-btn { color: var(--ink); }
+.map-seg-btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.map-sub { background: var(--surface); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.map-sub[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.map-icon { border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); background: #fff; }
+.map-icon-home { border-width: 2.5px; box-shadow: 0 3px 0 var(--ink); }
+.map-cluster .map-icon { box-shadow: 0 2px 0 var(--ink); }
+.map-badge { background: var(--ink); border-color: var(--surface); }
+.map-pin-label { background: var(--surface); border: 1.5px solid var(--ink); color: var(--ink); }
+.map-pin.is-open .map-icon, .map-pin:focus-visible .map-icon { outline: 3px solid var(--ink); }
+.map-popup { background: var(--surface); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.map-popup::after { background: var(--surface); border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.map-popup-type { color: var(--muted); }
+.map-icon-text, .pt-icon-text { color: var(--ink); }
+
+/* 요약 카드 6개: 미색 스티커 */
+.card {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: var(--sticker);
+}
+.card:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink); }
+.card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.card-emoji { background: var(--bg); border: 1.5px solid var(--ink); }
+.card-label { color: var(--ink); }
+.card-value-accent { color: var(--ink); text-decoration: underline 3px; text-underline-offset: 5px; }
+
+/* 상세 화면 */
+.detail { background: var(--surface); border: 2.5px solid var(--ink); border-bottom: 0; box-shadow: 0 -4px 0 rgba(42, 42, 40, .08); }
+.detail-grab { background: var(--ink); opacity: .25; }
+.detail-close { background: var(--surface); border: 2px solid var(--ink); color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.info-btn { background: var(--surface); border: 1.5px solid var(--ink); color: var(--ink); line-height: 21px; }
+.info-btn[aria-expanded="true"] { background: var(--ink); color: var(--surface); }
+.info-box { background: var(--bg); border: 1.5px dashed var(--ink); }
+@media (min-width: 960px) {
+  .detail { border-bottom: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
+}
+
+/* 상세 안: 타일·상자 */
+.tile { background: var(--bg); border: 2px solid transparent; }
+.tile.is-selected { background: var(--surface); border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.tile-big { background: var(--surface); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.tile-icon, .pt-icon { border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.chip-all { background: var(--surface); border: 2px solid var(--ink); }
+.chip-all[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.rent-detail, .commute-card { background: var(--bg); border-radius: 18px; }
+.rent-cell, .commute-stat, .commute-monthly, .mini-stat { background: var(--surface); border: 1.5px solid var(--ink); }
+.rent-basis { border: 1.5px solid var(--ink); color: var(--ink); }
+.stat-warn { background: var(--band-bg); color: var(--band-text); border: 1.5px dashed var(--ink); }
+.tag-sample { background: var(--band-bg); color: var(--band-text); border: 1px solid var(--ink); }
+.commute-link, .pl-link:hover { color: var(--ink); }
+
+/* 저장한 후보 */
+.cand { background: var(--bg); border: 2px solid var(--ink); }
+.cand-box { border: 1.5px solid var(--ink); }
+.badge-ai { background: var(--ink); color: var(--surface); }
+.badge-memo { background: var(--surface); color: var(--ink); border: 1.5px solid var(--ink); }
+.cand-memo textarea { background: var(--bg); border: 1.5px solid var(--ink); }
+.cand-memo textarea:focus { border-color: var(--ink); background: #fff; }
+.message { color: var(--ink); }
+.brand h1 { line-height: 0; }
