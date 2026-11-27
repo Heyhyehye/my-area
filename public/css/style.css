@@ -1512,3 +1512,17 @@ body { font-size: 14px; }
 @media (min-width: 1100px) and (prefers-reduced-motion: reduce) {
   .col-mid > .detail, .col-mid > .detail.is-open { transition: none; }
 }
+
+/* STEP 42: 닉네임 + PIN */
+.enter-form { display: grid; gap: 8px; }
+button.mb-hello { margin: 0 4px; color: var(--ink); }
+.acct-drop { width: min(260px, calc(100vw - 24px)); display: grid; gap: 8px; padding: 10px; }
+.acct-drop .drop-label { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.acct-drop .btn { width: 100%; }
+.acct-drop .link-btn { justify-self: start; font-size: 12px; color: var(--muted); text-decoration: underline; }
+.acct-drop .message { margin: 0; font-size: 12px; }
+.acct-drop .message:empty { display: none; }
+.acct-drop [hidden] { display: none; }
+@media (max-width: 760px) {
+  .acct-drop { left: 50%; transform: translateX(-50%); }
+}

@@ -22,7 +22,7 @@
   var FILES = { rent: '월세.zip', commute: '경로.zip', life: '생활편의.zip', transit: '교통.zip', noise: '소음.zip' };
   var PLACE_ICON = { '학교': '🏫', '직장': '💼', '알바': '🧋', '기타': '📍' };
 
-  // 모든 상태는 이 화면의 메모리에만 둔다(새로고침하면 사라짐). 사용자가 적은 장소는 저장하지 않는다.
+  // 상태는 이 화면의 메모리에 둔다. 닉네임+PIN으로 들어온 사람만 정해진 내용(saveData 참고)을 서버에 저장한다.
   // lookupSeq: 버튼을 빨리 여러 번 눌렀을 때 늦게 온 옛 결과를 무시하는 번호
   var state = {
     areas: [], current: null, candidates: [], lookupSeq: 0,
@@ -36,6 +36,7 @@
     transit: { status: 'loading', data: null, message: '' },
     // 주요 장소: [{ id, kind, query, days, dest, route, status, message, seq }] — 화면 메모리에만
     places: [], placeSeq: 0, placeView: null, nickname: '',
+    account: null,              // 들어온 사람 { nickname } — 없으면 아무것도 저장하지 않는다
     routeMode: 'transit',       // 04에 보여 줄 경로: 'transit' 대중교통 최저 시간 / 'walk' 도보 최저 시간
     view: null,                 // 열린 상세 화면
     lifeType: null              // 생활 편의 상세에서 고른 종류
@@ -782,6 +783,11 @@
     note: $('mb-note'), noteTitle: $('mb-note-title'), noteAi: $('mb-note-ai'), noteMemo: $('mb-note-memo'),
     noteSave: null, noteClose: null
   };
+  // 👤 메뉴: 들어가기 · 나가기 · 내 정보 모두 지우기
+  var acct = {
+    drop: $('mb-acct-drop'), state: $('mb-acct-state'), login: $('mb-login'),
+    logout: $('mb-logout'), del: $('mb-delete'), msg: $('mb-acct-msg')
+  };
 
   function currentDraft() {
     if (!state.current) return null;
@@ -795,7 +801,18 @@
   function updateMenubar() {
     if (mb.count) mb.count.textContent = String(state.candidates.length);
     if (el.homeName) el.homeName.textContent = state.current ? state.current.name : '…';
-    if (mb.hello) mb.hello.textContent = state.nickname ? state.nickname + '님 안녕하세요' : '';
+    if (mb.hello) mb.hello.textContent = state.account ? '👤 ' + state.account.nickname + '님 ▾' : '👤 들어가기 ▾';
+    if (acct.state) acct.state.textContent = state.account
+      ? state.account.nickname + '님으로 들어와 있어요. 주요 장소·저장한 집·메모·AI 요약이 저장돼요.'
+      : '지금은 저장 없이 보는 중이에요. 새로고침하면 사라져요.';
+    if (acct.login) acct.login.hidden = !!state.account;
+    if (acct.logout) acct.logout.hidden = !state.account;
+    if (acct.del) acct.del.hidden = !state.account;
+    var nh = $('note-hint');
+    if (nh) nh.textContent = (state.account
+      ? '저장한 집의 메모와 AI 요약은 ' + state.account.nickname + '님 정보로 저장돼요(저장 전 집의 메모는 저장하지 않아요).'
+      : '메모는 이 화면에만 있고 새로고침하면 사라져요. 👤 들어가기로 들어오면 저장돼요.') +
+      ' 내 메모는 AI에 보내지 않아요. 후보는 3곳까지 저장할 수 있어요.';
     var ht = $('hero-title');
     if (ht) ht.textContent = state.nickname ? state.nickname + '님, 자취 전에 동네를 미리 살아 보세요' : '자취 전에 동네를 미리 살아 보세요';
   }
@@ -913,6 +930,13 @@
       if (area) selectArea(area);
     } else if (c.loc) {
       chooseHome(c.loc, c.name);
+    } else {
+      // 다시 들어와 불러온 집: 좌표는 저장하지 않으니 이름으로 다시 찾는다
+      findByName(c.name).then(function (r) {
+        if (!r) { flashMessage('‘' + c.name + '’ 위치를 다시 찾지 못했어요.'); return; }
+        c.loc = r;
+        chooseHome(r, c.name);
+      }).catch(function (err) { flashMessage(err.message); });
     }
   }
 
@@ -946,6 +970,7 @@
       box.appendChild(t);
     });
     updateMenubar();
+    scheduleSave();
   }
 
   // 지금 동네를 후보로 저장한다. 저장 전에 메모 창에서 쓴 메모·AI 요약(초안)이 있으면 그대로 옮긴다.
@@ -1123,7 +1148,8 @@
    * ========================================================= */
   var setup = {
     dlg: $('setup'), title: $('setup-title'), close: $('setup-close'),
-    nick: $('setup-nick'), next: $('setup-next'), skip1: $('setup-skip1'),
+    nick: $('setup-nick'), pin: $('setup-pin'), next: $('setup-next'), skip1: $('setup-skip1'),
+    enterForm: $('enter-form'), msg1: $('setup-msg'),
     kicker2: $('setup-kicker2'), form: $('place-form'), query: $('place-query'), days: $('place-days'),
     msg: $('place-message'), list: $('setup-places'), done: $('setup-done'), kind: '학교',
     results: $('place-results')
@@ -1175,12 +1201,48 @@
       setup.query.focus();
     });
   });
-  function saveNick() { state.nickname = setup.nick.value.trim().slice(0, 12); updateMenubar(); }
-  setup.next.addEventListener('click', function () { saveNick(); showStep(2); });
-  // 닉네임에서 엔터: 한글 조합 중(isComposing)이면 조합이 끝난 뒤에 넘어간다.
-  // (조합 중에 다음 칸으로 넘어가면 마지막 글자가 장소 칸에 한 번 더 들어가고 바로 검색되던 문제)
+  /* ---------- ① 닉네임 + PIN ---------- */
+  var enterCreate = false;     // 처음 보는 닉네임이라 '새로 만들기'를 기다리는 중
+  function resetEnter() {
+    if (!enterCreate) return;
+    enterCreate = false;
+    setup.next.textContent = '들어가기';
+    setup.msg1.textContent = '';
+  }
+  setup.nick.addEventListener('input', resetEnter);
+  setup.pin.addEventListener('input', function () { setup.pin.value = setup.pin.value.replace(/\D/g, '').slice(0, 6); resetEnter(); });
+
+  function submitEnter() {
+    var nick = setup.nick.value.trim(), pin = setup.pin.value;
+    if (!nick) { setup.msg1.textContent = '닉네임을 적어 주세요.'; setup.nick.focus(); return; }
+    if (!/^\d{4,6}$/.test(pin)) { setup.msg1.textContent = 'PIN은 숫자 4~6자리로 적어 주세요.'; setup.pin.focus(); return; }
+    setup.next.disabled = true;
+    setup.msg1.textContent = enterCreate ? '만드는 중…' : '확인하는 중…';
+    window.Api.enterAccount(nick, pin, enterCreate).then(function (res) {
+      setup.pin.value = '';
+      enterCreate = false;
+      setup.next.textContent = '들어가기';
+      setup.msg1.textContent = '';
+      signedIn(res.nickname, res.data, !res.created);
+      // 불러온 주요 장소가 없으면 ②로, 있으면 바로 동네 보기
+      if (state.places.length) setup.dlg.close(); else showStep(2);
+    }).catch(function (err) {
+      if (err.code === 'NO_USER') {
+        enterCreate = true;
+        setup.next.textContent = '이 닉네임으로 새로 만들기';
+      } else if (err.code === 'WRONG_PIN' || err.code === 'LOCKED') {
+        setup.pin.value = '';
+        setup.pin.focus();
+      }
+      setup.msg1.textContent = err.message;
+    }).then(function () { setup.next.disabled = false; });
+  }
+  setup.next.addEventListener('click', submitEnter);
+  setup.enterForm.addEventListener('submit', function (e) { e.preventDefault(); submitEnter(); });
+  // 닉네임에서 엔터 → PIN 칸으로. 한글 조합 중(isComposing)이면 조합이 끝난 뒤에 넘어간다.
+  // (조합 중에 다음 칸으로 넘어가면 마지막 글자가 다음 칸에 한 번 더 들어가던 문제)
   var nickEnterPending = false;
-  function nickGoNext() { saveNick(); showStep(2); }
+  function nickGoNext() { setup.pin.focus(); }
   setup.nick.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -1192,7 +1254,7 @@
     nickEnterPending = false;
     setTimeout(nickGoNext, 0);   // 조합이 완전히 끝난 다음 차례에 넘어간다
   });
-  setup.skip1.addEventListener('click', function () { showStep(2); });
+  setup.skip1.addEventListener('click', function () { setup.msg1.textContent = ''; showStep(2); });
   setup.done.addEventListener('click', function () { setup.dlg.close(); });
   setup.close.addEventListener('click', function () { setup.dlg.close(); });
   // 창을 닫으면(Esc 포함) 지도 크기를 다시 맞춘다
@@ -1366,15 +1428,148 @@
     setInterval(tick, 30000);
   })();
 
-  /* ---------- 처음 들어왔을 때: '신촌역 앞'을 선택한 상태로 보여 준다 ---------- */
+  /* =========================================================
+   * 닉네임 + PIN으로 들어온 사람의 저장 내용
+   * 저장하는 것: 경로 방식, 주요 장소(종류·이름·주 며칠), 저장한 집(이름·메모·AI 요약), 마지막으로 본 집 이름
+   * 저장하지 않는 것: 좌표·경로·검색 목록(카카오 결과), 현재 위치, 저장 전 집의 메모
+   * ========================================================= */
+  var saveTimer = null, lastSavedJson = null, restoring = false;
+  function saveData() {
+    return {
+      route_mode: state.routeMode,
+      places: state.places.map(function (p) { return { kind: p.kind, days: p.days, name: p.dest ? p.dest.name : p.query }; }),
+      candidates: state.candidates.map(function (c) {
+        return {
+          kind: c.kind, id: c.id, name: c.name, memo: c.memo || '',
+          ai: c.ai && c.ai.status === 'done' ? { text: c.ai.text, by: c.ai.by, reason: c.ai.reason || '' } : null
+        };
+      }),
+      home: state.current ? { kind: state.current.kind, id: state.current.id, name: state.current.name } : null
+    };
+  }
+  function scheduleSave() {
+    if (!state.account || restoring) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (!state.account || restoring) return;
+      var data = saveData(), json = JSON.stringify(data);
+      if (json === lastSavedJson) return;
+      window.Api.saveMyData(data).then(function () { lastSavedJson = json; }).catch(function (err) {
+        if (err.status === 401) { state.account = null; updateMenubar(); flashMessage('다시 들어와야 저장돼요. 👤 메뉴에서 들어가 주세요.'); }
+        else flashMessage('저장이 잠시 안 돼요: ' + err.message);
+      });
+    }, 800);
+  }
+
+  // 저장해 둔 이름으로 위치를 다시 찾는다 (좌표는 저장하지 않으므로)
+  function findByName(name) {
+    return window.Api.searchPlaces(name).then(function (res) {
+      return res.results.filter(function (r) { return r.name === name; })[0] || res.results[0] || null;
+    });
+  }
+
+  function restoreData(data) {
+    restoring = true;
+    state.routeMode = data.route_mode === 'walk' ? 'walk' : 'transit';
+    el.routeMode.value = state.routeMode;
+    state.places = [];
+    (data.places || []).forEach(function (sp) {
+      var p = { id: ++state.placeSeq, kind: sp.kind, query: sp.name, days: sp.days, dest: null, route: null, status: 'loading', message: '' };
+      state.places.push(p);
+      findByName(sp.name).then(function (r) {
+        if (state.places.indexOf(p) === -1) return;
+        if (!r) { p.status = 'error'; p.message = '‘' + sp.name + '’ 위치를 다시 찾지 못했어요.'; renderAll(); return; }
+        p.dest = r;
+        loadPlaceRoute(p);
+      }).catch(function (err) { p.status = 'error'; p.message = err.message; renderAll(); });
+    });
+    state.candidates = (data.candidates || []).map(function (c) {
+      return {
+        kind: c.kind, id: c.id, name: c.name, loc: null, snapshot: null, memo: c.memo || '',
+        ai: c.ai ? { status: 'done', text: c.ai.text, by: c.ai.by, reason: c.ai.reason || '' } : { status: 'none' }
+      };
+    });
+    renderSetupPlaces();
+    renderAll();
+    var h = data.home, go = Promise.resolve();
+    if (h && h.kind === 'area') {
+      var area = state.areas.filter(function (a) { return a.id === h.id; })[0];
+      if (area) go = Promise.resolve(selectArea(area));
+    } else if (h && h.name) {
+      go = findByName(h.name).then(function (r) { if (r) return chooseHome(r, h.name); });
+    }
+    return go.catch(function () {}).then(function () { restoring = false; });
+  }
+
+  // 들어왔을 때: 저장해 둔 내용이 있으면 그것으로 바꾸고, 없으면(새 닉네임) 지금 화면의 내용을 저장한다
+  function signedIn(nickname, data) {
+    state.account = { nickname: nickname };
+    state.nickname = nickname;
+    lastSavedJson = null;
+    data = data || {};
+    var has = (data.places || []).length || (data.candidates || []).length || data.home;
+    var p = has ? restoreData(data) : Promise.resolve();
+    updateMenubar();
+    return p.then(function () { scheduleSave(); });
+  }
+
+  // 나가거나 지우면 이 화면에 있던 내 정보도 비운다 (같은 컴퓨터를 다른 사람이 쓸 수 있으니)
+  function signedOut(message) {
+    clearTimeout(saveTimer);
+    state.account = null;
+    state.nickname = '';
+    state.places = [];
+    state.candidates = [];
+    state.draft = null;
+    state.placeView = null;
+    if (state.view === 'commute') closeDetail();
+    lastSavedJson = null;
+    renderSetupPlaces();
+    renderAll();
+    renderNote();
+    updateSaveButton();
+    acct.msg.textContent = message;
+  }
+
+  function openAcct(open) {
+    acct.drop.hidden = !open;
+    mb.hello.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) acct.msg.textContent = '';
+  }
+  mb.hello.addEventListener('click', function (e) { e.stopPropagation(); closeHomeDrop(); openAcct(acct.drop.hidden); });
+  acct.drop.addEventListener('click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () { openAcct(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') openAcct(false); });
+  acct.login.addEventListener('click', function () { openAcct(false); openSetup(false); });
+  acct.logout.addEventListener('click', function () {
+    window.Api.logout().catch(function () {}).then(function () { signedOut('나갔어요. 이 화면의 내 정보도 비웠어요.'); });
+  });
+  acct.del.addEventListener('click', function () {
+    if (!window.confirm('저장해 둔 주요 장소·집·메모·AI 요약과 닉네임을 모두 지울까요? 되돌릴 수 없어요.')) return;
+    acct.del.disabled = true;
+    window.Api.deleteMe().then(function () { signedOut('내 정보를 모두 지웠어요.'); })
+      .catch(function (err) { acct.msg.textContent = err.message; })
+      .then(function () { acct.del.disabled = false; });
+  });
+
+  /* ---------- 처음 들어왔을 때: 들어와 있던 사람이면 저장 내용을, 아니면 '신촌역 앞'을 보여 준다 ---------- */
   window.MapView.mountFilters($('map-filters'));
   renderCandidates();
   renderAll();
-  openSetup(false);   // 처음 들어오면 닉네임 → 주요 장소 (건너뛸 수 있음)
-  window.Api.getAreas().then(function (areas) {
-    state.areas = areas;
-    var first = areas.filter(function (a) { return a.id === DEFAULT_AREA_ID; })[0] || areas[0];
+  updateMenubar();
+  Promise.all([
+    window.Api.getAreas(),
+    window.Api.getMe().catch(function () { return null; })   // 저장소에 연결이 안 되면 저장 없이 보기
+  ]).then(function (r) {
+    state.areas = r[0];
+    var me = r[1];
     renderAreaButtons();
+    var first = state.areas.filter(function (a) { return a.id === DEFAULT_AREA_ID; })[0] || state.areas[0];
+    if (me) {
+      if (!(me.data && me.data.home) && first) selectArea(first);
+      return signedIn(me.nickname, me.data);
+    }
+    openSetup(false);   // 처음 들어오면 닉네임·PIN → 주요 장소 (저장 없이 볼 수도 있음)
     if (first) return selectArea(first);
   }).catch(function (err) {
     el.formMsg.textContent = err.message;

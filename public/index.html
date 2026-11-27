@@ -6,7 +6,7 @@
   <title>미리보기.zip > 자취 동네 미리보기</title>
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <!-- 화면 파일 버전: 바꿀 때마다 v= 값을 올리면 브라우저가 예전 파일 대신 새 파일을 받는다 -->
-  <link rel="stylesheet" href="css/style.css?v=20261128n">
+  <link rel="stylesheet" href="css/style.css?v=20261128p">
 </head>
 <body>
   <!-- 메뉴 막대: 브랜드 · 🏠 내 집(바꾸기) · 닉네임 · 📍 주요 장소 · 시계 -->
@@ -30,7 +30,16 @@
       </div>
     </div>
 
-    <span class="mb-hello" id="mb-hello"></span>
+    <div class="mb-menu">
+      <button type="button" class="menubar-item mb-hello" id="mb-hello" aria-expanded="false" aria-controls="mb-acct-drop"></button>
+      <div class="mb-drop acct-drop" id="mb-acct-drop" hidden>
+        <p class="drop-label" id="mb-acct-state"></p>
+        <button type="button" class="btn btn-soft btn-small" id="mb-login">닉네임·PIN으로 들어가기</button>
+        <button type="button" class="btn btn-soft btn-small" id="mb-logout">나가기(로그아웃)</button>
+        <button type="button" class="link-btn" id="mb-delete">내 정보 모두 지우기</button>
+        <p id="mb-acct-msg" class="message" role="status" aria-live="polite"></p>
+      </div>
+    </div>
     <button type="button" class="menubar-item" id="mb-places-btn">📍 주요 장소 <span class="mb-count" id="mb-places-count">0</span> ＋</button>
     <span class="menubar-clock" id="menubar-clock" aria-hidden="true"></span>
   </nav>
@@ -106,7 +115,7 @@
           <span class="badge-memo">✏️ 내 메모</span>
           <textarea id="mb-note-memo" maxlength="500" placeholder="예: 대중교통이 잘 되어 있는데 소음이 심했어요"></textarea>
         </label>
-        <p class="hint">메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요. 후보는 3곳까지 저장할 수 있어요.</p>
+        <p class="hint" id="note-hint">메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요. 후보는 3곳까지 저장할 수 있어요.</p>
       </div>
     </section>
   </main>
@@ -116,16 +125,21 @@
     <div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><h2 class="win-title" id="setup-title">시작하기</h2>
       <button type="button" class="detail-close" id="setup-close" aria-label="닫기">✕</button></div>
     <div class="win-body">
-      <!-- 1단계: 닉네임 -->
+      <!-- 1단계: 닉네임 + PIN (건너뛰면 아무것도 저장하지 않음) -->
       <div class="setup-step" data-step="1">
         <p class="setup-kicker">1 / 2</p>
-        <p class="setup-q">뭐라고 불러 드릴까요?</p>
-        <label for="setup-nick" class="sr-only">닉네임</label>
-        <input id="setup-nick" class="setup-input" type="text" maxlength="12" autocomplete="off" placeholder="닉네임 (예: 고약한개구리)">
-        <p class="hint">닉네임은 이 화면에서 인사말로만 쓰고 어디에도 저장하지 않아요.</p>
+        <p class="setup-q">닉네임과 PIN으로 들어가요</p>
+        <form id="enter-form" class="enter-form" novalidate>
+          <label for="setup-nick" class="sr-only">닉네임</label>
+          <input id="setup-nick" class="setup-input" type="text" maxlength="12" autocomplete="off" placeholder="닉네임 (예: 고약한개구리)">
+          <label for="setup-pin" class="sr-only">PIN 숫자 4~6자리</label>
+          <input id="setup-pin" class="setup-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN 숫자 4~6자리">
+        </form>
+        <p id="setup-msg" class="message" role="status" aria-live="polite"></p>
+        <p class="hint">들어가면 주요 장소·저장한 집·메모·AI 요약을 저장해 두고 다음에 다시 보여 줘요. 현재 위치와 경로는 저장하지 않아요. 건너뛰면 아무것도 저장하지 않아요.</p>
         <div class="setup-actions">
-          <button type="button" class="btn btn-soft" id="setup-skip1">건너뛰기</button>
-          <button type="button" class="btn btn-primary" id="setup-next">다음</button>
+          <button type="button" class="btn btn-soft" id="setup-skip1">저장 없이 보기</button>
+          <button type="button" class="btn btn-primary" id="setup-next">들어가기</button>
         </div>
       </div>
       <!-- 2단계: 주요 장소 -->
@@ -196,9 +210,9 @@
     </div>
   </aside>
 
-  <script src="js/sample-data.js?v=20261128n"></script>
-  <script src="js/api.js?v=20261128n"></script>
-  <script src="js/map.js?v=20261128n"></script>
-  <script src="js/app.js?v=20261128n"></script>
+  <script src="js/sample-data.js?v=20261128p"></script>
+  <script src="js/api.js?v=20261128p"></script>
+  <script src="js/map.js?v=20261128p"></script>
+  <script src="js/app.js?v=20261128p"></script>
 </body>
 </html>

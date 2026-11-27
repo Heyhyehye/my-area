@@ -171,6 +171,26 @@
     return postJson('/api/walk-route', { from: { lat: from.lat, lng: from.lng }, to: { lat: to.lat, lng: to.lng } }, '도보 경로를 불러오지 못했어요.');
   }
 
+  /* ---------- 닉네임 + PIN (선택) : 로그인 상태는 HttpOnly 쿠키라 화면 코드는 값을 볼 수 없다 ---------- */
+  function sendJson(method, url, body) {
+    return fetch(url, {
+      method: method, credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (b) {
+        if (!res.ok) { var e = new Error(b.message || '잠시 연결이 안 돼요.'); e.code = b.error; e.status = res.status; throw e; }
+        return b;
+      });
+    });
+  }
+  function enterAccount(nickname, pin, create) { return sendJson('POST', '/api/auth/enter', { nickname: nickname, pin: pin, create: !!create }); }
+  // 로그인 안 했으면 null
+  function getMe() { return sendJson('GET', '/api/me').catch(function (e) { if (e.status === 401) return null; throw e; }); }
+  function saveMyData(data) { return sendJson('PUT', '/api/me/data', { data: data }); }
+  function logout() { return sendJson('POST', '/api/auth/logout'); }
+  function deleteMe() { return sendJson('DELETE', '/api/me'); }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -196,6 +216,7 @@
 
   window.Api = {
     searchPlaces: searchPlaces, getWalkRoute: getWalkRoute,
+    enterAccount: enterAccount, getMe: getMe, saveMyData: saveMyData, logout: logout, deleteMe: deleteMe,
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,
