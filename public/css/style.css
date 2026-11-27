@@ -1479,3 +1479,12 @@ body { font-size: 14px; }
 @media (min-width: 1100px) {
   .s02.map-wrap.col-map { grid-column: 1; grid-row: 1 / span 2; }   /* 위의 .s02.map-wrap(grid-area: auto)보다 우선 */
 }
+
+/* STEP 39: 로고·메모장을 왼쪽 칸으로 — 로고·메모장 | 지도 | 정보·주요 장소 */
+@media (min-width: 1100px) {
+  .page3 { grid-template-columns: minmax(280px, 330px) minmax(0, 1.25fr) minmax(330px, 1fr); }
+  .col-logo { grid-column: 1; grid-row: 1; }
+  .col-note { grid-column: 1; grid-row: 2; }
+  .s02.map-wrap.col-map { grid-column: 2; grid-row: 1 / span 2; }
+  .col-mid { grid-column: 3; grid-row: 1 / span 2; }
+}
