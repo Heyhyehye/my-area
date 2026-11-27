@@ -108,8 +108,8 @@
   }
 
   /* ---------- 종류 버튼 ----------
-   * 왼쪽: 전체 · 생활 · 교통 (한 덩어리)
-   * 오른쪽: '생활'이나 '교통'을 보고 있을 때만, 그 묶음의 세부 종류 칩이 한 줄로 쭉 나온다(넘치면 옆으로 밀기).
+   * 위 줄: 전체 · 생활 · 교통 (한 덩어리)
+   * 아래 줄: '생활'이나 '교통'을 보고 있을 때만, 그 묶음의 세부 종류 칩이 쭉 나온다.
    *          칩을 누르면 그 종류만, 다시 누르면 묶음 전체로. */
   var SUB_TYPES = {
     life: ['mart', 'convenience', 'daiso', 'oliveyoung', 'studycafe', 'printcafe', 'laundry'],
@@ -258,7 +258,7 @@
     var bounds = new kakao.maps.LatLngBounds();
     if (center) bounds.extend(center);
     near.forEach(function (it) { bounds.extend(it.position); });
-    map.setBounds(bounds, 64, 32, 32, 32);   // 위쪽은 종류 버튼 줄 자리만큼 더 띄운다
+    map.setBounds(bounds, activeGroup() ? 100 : 60, 32, 32, 32);   // 위쪽은 종류 버튼 줄(1~2줄) 자리만큼 더 띄운다
     if (map.getLevel() > FIT_MAX_LEVEL) map.setLevel(FIT_MAX_LEVEL, { anchor: center || near[0].position });
   }
 
