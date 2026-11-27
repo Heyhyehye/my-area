@@ -112,13 +112,15 @@
 
   function renderKpis() {
     // 평균 월세
+    // 평균 월세: 원룸(33㎡ 이하) 기준이 메인
     var r = state.rent;
-    if (r.status === 'loading') kpi(el.kpiRent, '평균 월세', LOADING);
-    else if (r.status === 'error' || !r.data || r.data.avg_monthly_rent == null) {
-      kpi(el.kpiRent, '평균 월세', NO_DATA, r.data ? r.data.dong + ' · 계약 0건' : null);
+    if (r.status === 'loading') kpi(el.kpiRent, '원룸 평균 월세', LOADING);
+    else if (r.status === 'error' || !r.data || r.data.oneroom.rent.avg == null) {
+      kpi(el.kpiRent, '원룸 평균 월세', NO_DATA, r.data ? r.data.dong + ' 원룸 계약 0건' : null);
     } else {
-      kpi(el.kpiRent, '평균 월세', num(r.data.avg_monthly_rent) + '만 원',
-        r.data.dong + ' · ' + num(r.data.count) + '건' + (r.data.few ? ' · 참고만' : ''));
+      var o = r.data.oneroom;
+      kpi(el.kpiRent, '원룸 평균 월세', num(o.rent.avg) + '만 원',
+        '중간값 ' + num(o.rent.median) + '만 · ' + num(o.count) + '건' + (o.few ? ' · 참고만' : ''));
     }
 
     // 학교·직장까지 / 한 달 교통비
@@ -151,25 +153,47 @@
     var box = el.rentDetail;
     box.textContent = '';
     var r = state.rent;
-    var title = make('div', 'kpi-label', '평균 월세');
-    box.appendChild(title);
     if (r.status === 'loading') {
+      box.appendChild(make('div', 'kpi-label', '평균 월세'));
       box.appendChild(make('p', 'rent-meta', '찾는 중…'));
     } else if (r.status === 'error' || !r.data) {
+      box.appendChild(make('div', 'kpi-label', '평균 월세'));
       box.appendChild(make('strong', 'kpi-value', NO_DATA));
       if (r.message) box.appendChild(make('p', 'rent-meta', r.message));
     } else {
-      var d = r.data;
-      var main = make('div', 'rent-main');
-      main.appendChild(make('strong', null, d.avg_monthly_rent == null ? NO_DATA : '월 ' + num(d.avg_monthly_rent) + '만 원'));
-      if (d.count > 0) main.appendChild(make('span', null, '보증금 평균 ' + num(d.avg_deposit) + '만 원'));
-      box.appendChild(main);
+      var d = r.data, o = d.oneroom, all = d.all;
+      var period = d.period.from + '~' + d.period.to.slice(5);   // 2026.05~10
+
+      // 기준 한 줄: '창천동 전체 · 2026.05~10 · 원룸(33㎡ 이하) N건'
+      box.appendChild(make('p', 'rent-basis',
+        d.dong + ' 전체 · ' + period + ' · 원룸(' + o.max_area_m2 + '㎡ 이하) ' + num(o.count) + '건'));
+
+      if (o.count === 0) {
+        box.appendChild(make('strong', 'kpi-value', '원룸 ' + NO_DATA));
+      } else {
+        // 쉬운 한 줄 요약 (중간값으로, 코드가 만든 문장)
+        if (!o.few) {
+          box.appendChild(make('p', 'rent-say',
+            d.dong + ' 원룸은 보통 보증금 ' + num(o.deposit.median) + '만 원에 월세 ' + num(o.rent.median) + '만 원쯤이에요'));
+        }
+        var grid = make('div', 'rent-grid');
+        grid.appendChild(rentCell('원룸 월세', o.rent));
+        grid.appendChild(rentCell('원룸 보증금', o.deposit));
+        box.appendChild(grid);
+        if (o.few) box.appendChild(make('p', 'stat-warn', '계약이 적어 참고만 하세요'));
+      }
+
+      // 전체(면적 상관없이)는 작게
+      if (all.count > 0) {
+        box.appendChild(make('p', 'rent-meta rent-all',
+          '전체 ' + num(all.count) + '건(면적 상관없이): 월세 평균 ' + num(all.rent.avg) + '만 · 중간값 ' + num(all.rent.median) +
+          '만 / 보증금 평균 ' + num(all.deposit.avg) + '만 · 중간값 ' + num(all.deposit.median) + '만'));
+      }
       box.appendChild(make('p', 'rent-meta',
-        d.dong + ' 월세 계약 ' + num(d.count) + '건 · ' + d.period.from + '~' + d.period.to + ' 계약'));
-      box.appendChild(make('p', 'rent-meta',
-        d.by_type.map(function (t) { return t.label + ' ' + t.count + '건'; }).join(' · ')));
-      // 계약이 0건이면 '자료 없음'만, 1~9건이면 '참고만' 안내
-      if (d.few && d.count > 0) box.appendChild(make('p', 'stat-warn', '계약이 적어 참고만 하세요'));
+        '원룸 ' + o.by_type.map(function (t) { return t.label + ' ' + t.count + '건'; }).join(' · ')));
+      if (o.excluded_types.length) {
+        box.appendChild(make('p', 'rent-meta', o.excluded_types.join(', ') + '는 면적 항목이 없어 원룸 기준에서 뺐어요.'));
+      }
       if (d.failed_types.length) box.appendChild(make('p', 'rent-meta', d.failed_types.join(', ') + ' 자료는 불러오지 못해서 빠졌어요.'));
     }
 
@@ -183,6 +207,15 @@
       if (s.basis) m.appendChild(make('span', 'kpi-sub', s.basis));
       el.stats.appendChild(m);
     });
+  }
+
+  // 평균과 중간값을 나란히 (비싼 계약 몇 개가 평균을 끌어올릴 수 있어서)
+  function rentCell(label, stat) {
+    var cell = make('div', 'rent-cell');
+    cell.appendChild(make('span', 'kpi-label', label));
+    cell.appendChild(make('strong', 'kpi-value', '평균 ' + num(stat.avg) + '만'));
+    cell.appendChild(make('span', 'kpi-sub', '중간값 ' + num(stat.median) + '만 원'));
+    return cell;
   }
 
   /* =========================================================
@@ -335,7 +368,10 @@
 
     var rent = state.rent.data;
     var numLines = [['평균 월세', rent ? sourceLine(rent.source) : '국토교통부 전월세 실거래가']];
-    numLines.push(['계산', '집이 있는 법정동의 최근 6개월 월세 계약(월세 0원인 전세는 뺌)을 평균 내고 만 원 단위로 반올림했어요. 10건보다 적으면 참고만 하세요.']);
+    numLines.push(['계산', '집이 있는 법정동의 최근 6개월 월세 계약(월세 0원인 전세는 뺌)으로 평균과 중간값을 내고 만 원 단위로 반올림했어요. 중간값은 계약을 금액 순으로 줄 세웠을 때 가운데 값이라, 비싼 계약 몇 개에 덜 흔들려요. 원룸 계약이 10건보다 적으면 참고만 하세요.']);
+    numLines.push(['원룸 기준', (rent ? rent.oneroom.max_area_m2 : 33) + '㎡(약 10평) 이하 계약만 모았어요. 면적 항목: ' +
+      (rent ? rent.oneroom.area_fields.map(function (f) { return f.label + '는 ' + f.field; }).join(', ') : '연립·다세대·오피스텔은 전용면적, 단독·다가구는 계약면적') +
+      '. 단독·다가구의 면적 항목은 공식 이름이 ‘연면적’이지만 기술문서에 예전 이름이 ‘계약면적’으로 적혀 있고 값도 계약한 집 크기라서 그대로 썼어요.']);
     numLines.push(['소음·경사도', '아직 예시 데이터예요(화면 확인용).']);
     setInfo(el.infoNumbers, numLines);
 

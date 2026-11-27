@@ -381,11 +381,17 @@ app.post('/api/transit-nearby', async (req, res) => {
 //   오피스텔    data.go.kr/data/15126475 → RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent
 //   요청: serviceKey, LAWD_CD(법정동코드 앞 5자리), DEAL_YMD(계약년월 6자리), pageNo, numOfRows / 응답: XML
 // 법정동은 카카오 '좌표로 행정구역정보 변환'(coord2regioncode)의 region_type 'B' 결과로 찾는다.
+// areaField: 원룸 기준에 쓰는 면적 항목(공식 명세 기준)
+//   단독/다가구: totalFloorAr — 명세 이름은 '연면적'이지만, 기술문서의 항목 변경표에 예전 이름이 '계약면적'으로 적혀 있고
+//               실제 값도 계약한 집 크기(창천동 중간값 약 20㎡)라서 계약면적으로 쓴다.
+//   연립다세대·오피스텔: excluUseAr — '전용면적'
+//   areaField가 null인 종류는 원룸 기준에서 빼고 화면에 뺐다고 표시한다.
 const RENT_TYPES = [
-  { key: 'sh',   label: '단독·다가구', svc: 'RTMSDataSvcSHRent' },
-  { key: 'rh',   label: '연립·다세대', svc: 'RTMSDataSvcRHRent' },
-  { key: 'offi', label: '오피스텔',     svc: 'RTMSDataSvcOffiRent' }
+  { key: 'sh',   label: '단독·다가구', svc: 'RTMSDataSvcSHRent',   areaField: 'totalFloorAr', areaLabel: '계약면적(연면적 항목)' },
+  { key: 'rh',   label: '연립·다세대', svc: 'RTMSDataSvcRHRent',   areaField: 'excluUseAr',   areaLabel: '전용면적' },
+  { key: 'offi', label: '오피스텔',     svc: 'RTMSDataSvcOffiRent', areaField: 'excluUseAr',   areaLabel: '전용면적' }
 ];
+const ONEROOM_MAX_M2 = 33;      // 원룸 기준: 33㎡(약 10평) 이하
 const RENT_MONTHS = 6;          // 최근 6개월
 const RENT_PAGE_ROWS = 1000;
 const RENT_FEW = 10;            // 이보다 적으면 '참고만' 안내
@@ -452,6 +458,24 @@ async function kakaoRegionB(lat, lng) {
   return (body.documents || []).find(d => d.region_type === 'B') || null;
 }
 
+// 평균·중간값 (만 원, 반올림). 계산은 코드가 한다.
+function average(xs) { return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; }
+function median(xs) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
+  return Math.round(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2);
+}
+function rentStats(list, types) {
+  const rents = list.map(c => c.rent), deposits = list.map(c => c.deposit);
+  return {
+    count: list.length,
+    few: list.length < RENT_FEW,
+    rent: { avg: average(rents), median: median(rents) },
+    deposit: { avg: average(deposits), median: median(deposits) },
+    by_type: types.map(t => ({ label: t.label, count: list.filter(c => c.type === t.key).length }))
+  };
+}
+
 // 위치 → 그 법정동의 최근 6개월 월세 계약 평균. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
 app.post('/api/rent', async (req, res) => {
   const from = validLatLng(req.body);
@@ -486,32 +510,38 @@ app.post('/api/rent', async (req, res) => {
 
   // 같은 법정동 + 월세가 있는 계약만 (월세 0원은 전세)
   const contracts = [];
-  const byType = {};
   for (const r of results) {
-    const mine = r.items
+    r.items
       .filter(it => it.umdNm === dong)
-      .map(it => ({ rent: toNumber(it.monthlyRent), deposit: toNumber(it.deposit) }))
-      .filter(c => c.rent > 0 && Number.isFinite(c.deposit));
-    byType[r.type.key] = { label: r.type.label, count: mine.length, ok: r.ok };
-    contracts.push(...mine);
+      .map(it => ({
+        type: r.type.key,
+        rent: toNumber(it.monthlyRent),
+        deposit: toNumber(it.deposit),
+        area: r.type.areaField ? toNumber(it[r.type.areaField]) : NaN
+      }))
+      .filter(c => c.rent > 0 && Number.isFinite(c.deposit))
+      .forEach(c => contracts.push(c));
   }
   const failed = results.filter(r => !r.ok).map(r => r.type.label);
   if (failed.length === RENT_TYPES.length) {
     return res.status(502).json({ error: 'RENT_ERROR', message: '월세 자료를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.' });
   }
 
-  const count = contracts.length;
-  const avg = key => (count ? Math.round(contracts.reduce((s, c) => s + c[key], 0) / count) : null);   // 만 원, 반올림
+  // 원룸: 면적 항목이 있는 종류에서 33㎡ 이하 계약만
+  const oneroomTypes = RENT_TYPES.filter(t => t.areaField);
+  const oneroom = contracts.filter(c => Number.isFinite(c.area) && c.area > 0 && c.area <= ONEROOM_MAX_M2);
   const fmt = ymd => `${ymd.slice(0, 4)}.${ymd.slice(4)}`;
   res.json({
     dong,
     dong_full: region.address_name,
     period: { from: fmt(months[0]), to: fmt(months[months.length - 1]) },
-    count,
-    avg_monthly_rent: avg('rent'),     // 만 원
-    avg_deposit: avg('deposit'),       // 만 원
-    few: count < RENT_FEW,
-    by_type: RENT_TYPES.map(t => byType[t.key]),
+    oneroom: {
+      max_area_m2: ONEROOM_MAX_M2,
+      ...rentStats(oneroom, oneroomTypes),
+      excluded_types: RENT_TYPES.filter(t => !t.areaField).map(t => t.label),
+      area_fields: oneroomTypes.map(t => ({ label: t.label, field: t.areaLabel }))
+    },
+    all: rentStats(contracts, RENT_TYPES),
     failed_types: failed,
     source: {
       name: '국토교통부 전월세 실거래가(단독·다가구, 연립·다세대, 오피스텔)',

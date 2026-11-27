@@ -306,10 +306,22 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 
 /* 평균 월세 자세히 */
 .rent-detail { margin-top: 10px; padding: 12px; background: var(--tint-rent); border-radius: 16px; }
-.rent-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-.rent-main strong { font-size: 18px; }
-.rent-main span { color: var(--muted); font-size: 13px; }
 .rent-meta { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.rent-basis {                         /* 기준 한 줄 */
+  display: inline-block;
+  margin: 0;
+  padding: 2px 10px;
+  background: var(--surface);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rent-say { margin: 8px 0 0; font-size: 15px; font-weight: 700; }   /* 쉬운 한 줄 요약 */
+.rent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.rent-cell { min-width: 0; padding: 8px 10px; background: var(--surface); border-radius: 12px; }
+.rent-cell .kpi-value { font-size: 17px; }
+.rent-all { margin-top: 8px; }
 .stat-warn {
   display: inline-block;
   margin: 6px 0 0;
