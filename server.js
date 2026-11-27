@@ -271,11 +271,22 @@ async function findBusStops(lat, lng) {
 
   let items = body.response.body?.items?.item || [];
   if (!Array.isArray(items)) items = [items];     // 결과가 1개면 배열이 아니라 객체로 온다
-  return items
+  // 도시코드(citycode)로 거르지 않는다. 서울 정류장도 다른 도시코드로 들어 있다.
+  const sorted = items
     .map(it => toPlace(it.nodenm, Number(it.gpslati), Number(it.gpslong), lat, lng))
-    .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng))
-    .sort((a, b) => a.distance_m - b.distance_m)
-    .slice(0, TRANSIT_PER_TYPE);
+    .filter(p => p.name && Number.isFinite(p.lat) && Number.isFinite(p.lng))
+    .sort((a, b) => a.distance_m - b.distance_m);
+
+  // 길 양쪽 정류장처럼 이름이 같은 곳은 하나로 합치고 가까운 쪽을 남긴다
+  const byName = new Map();
+  for (const p of sorted) {
+    const same = byName.get(p.name);
+    if (same) same.merged += 1;
+    else byName.set(p.name, { ...p, merged: 1 });
+  }
+  return [...byName.values()]
+    .slice(0, TRANSIT_PER_TYPE)
+    .map(({ merged, ...p }) => ({ ...p, detail: merged > 1 ? `같은 이름 ${merged}곳 중 가까운 곳` : null }));
 }
 
 // 위치 → 가까운 지하철역 2곳, 버스정류장 2곳. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
@@ -306,7 +317,9 @@ app.post('/api/transit-nearby', async (req, res) => {
       radius_m: TAGO_RADIUS_M,
       places: bus.status === 'fulfilled' ? bus.value : [],
       error: bus.status === 'rejected' ? (bus.reason.userMessage || '버스정류장 자료를 불러오지 못했어요.') : null,
-      source: { name: '국토교통부 TAGO 버스정류소정보(공공데이터포털, 실시간 조회)', as_of: asOf, is_sample: false }
+      source: { name: '국토교통부 TAGO 버스정류소정보(공공데이터포털, 실시간 조회)', as_of: asOf, is_sample: false },
+      // 확인해 보니 서울 정류장은 일부만 들어 있다(다른 도시 버스가 서는 곳 위주). 없다고 단정하지 않게 안내한다.
+      coverage_note: '이 자료에는 서울 버스정류장이 일부만 들어 있어서, 실제로는 더 가까운 정류장이 있을 수 있어요.'
     }
   });
 });

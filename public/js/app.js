@@ -308,8 +308,11 @@
     var card = placeCard(title, part.places, NEAREST_TRANSIT, part.source, false);
     var list = card.querySelector('.place-list');
     // 못 불러온 이유나 찾은 범위를 카드 안에 작게 적는다
-    var note = part.error ? part.error : (part.places.length ? null : radiusText + ' 안에서 찾지 못했어요.');
+    var note = part.error ? part.error : (part.places.length ? null : '이 자료에서는 ' + radiusText + ' 안 정류장을 찾지 못했어요.');
     if (note) list.insertAdjacentElement('afterend', make('p', 'card-note', note));
+    if (!part.error && part.coverage_note) {
+      card.querySelector('.source').insertAdjacentElement('beforebegin', make('p', 'card-note', part.coverage_note));
+    }
     return card;
   }
 
