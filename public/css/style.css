@@ -248,18 +248,93 @@ h4 { margin: 0; }
 .facility-note { margin: -4px 0 12px; color: var(--muted); font-size: 14px; }
 .facility-note:empty { display: none; }
 
-/* 지도 위 편의시설 표시 */
-.map-chip {
-  padding: 1px 5px;
-  background: var(--surface);
-  color: var(--accent);
-  border: 1.5px solid var(--accent);
-  border-radius: 999px;
+/* 지도 위 아이콘 (집·편의시설) */
+.map-pin {
+  position: relative;
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-icon {                           /* 흰 원형 받침 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+.map-icon img { width: 30px; height: 30px; pointer-events: none; }
+/* 집 아이콘은 눌림을 통과시켜 아래 편의시설 아이콘을 누를 수 있게 한다.
+   카카오가 오버레이를 감싸는 상자까지 통과시켜야 해서 :has()로 그 상자를 고른다. */
+.map-home,
+.map-canvas div:has(> .map-home) { pointer-events: none; }
+.map-icon-home { width: 52px; height: 52px; border: 2px solid var(--accent); }
+.map-icon-home img { width: 40px; height: 40px; }
+.map-pin:focus-visible .map-icon,
+.map-pin[aria-expanded="true"] .map-icon { outline: 3px solid var(--accent); outline-offset: 1px; }
+.map-pin-label {                      /* 아이콘 아래 '도보 N분' */
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: rgba(255, 255, 255, .92);
+  border-radius: 6px;
+  color: var(--text);
   font-size: 11px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.5;
   white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .15);
+  pointer-events: none;
+}
+
+/* 누르면 나오는 말풍선 */
+.map-popup {
+  position: relative;
+  margin-bottom: 30px;                /* 아이콘 위로 띄우기 */
+  width: max-content;                 /* 지도 오버레이 안에서 글자가 한 글자씩 꺾이지 않게 */
+  max-width: 220px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.map-popup::after {                   /* 말풍선 꼬리 */
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  transform: translateX(-50%) rotate(45deg);
+}
+.map-popup-name { display: block; }
+.map-popup-time { color: var(--muted); font-size: 13px; }
+
+/* 톡 떨어지듯 나타나기 */
+@keyframes map-drop {
+  0%   { transform: translateY(-28px); opacity: 0; }
+  60%  { transform: translateY(3px);   opacity: 1; }
+  80%  { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+.map-drop { animation: map-drop .45s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .map-drop { animation: none; }
 }
 
 /* 후보 저장 */

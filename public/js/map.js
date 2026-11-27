@@ -1,19 +1,32 @@
 /* 카카오맵 표시
  * - JS 키는 코드에 적지 않고 서버(/api/config)에서 받아 온다.
  * - 공식 문서대로 autoload=false 로 불러온 뒤 kakao.maps.load(콜백) 안에서 지도를 만든다.
+ * - 집 위치와 편의시설은 3D 아이콘(public/icons/)을 커스텀 오버레이로 올린다.
  * - 위치 결과는 지도에 표시만 하고 어디에도 저장하지 않는다. */
 (function () {
   var SDK_URL = 'https://dapi.kakao.com/v2/maps/sdk.js';
   var DEFAULT_LEVEL = 4;
-  // 지도 위 이름표는 짧게 (장소가 몰려 있으면 겹치기 쉬워서)
-  var SHORT_LABEL = { mart: '마트', convenience: '편의', daiso: '다이소', oliveyoung: '올영',
-                      studycafe: '스터디', printcafe: '프린트', laundry: '세탁' };
+  var DROP_DELAY_MS = 70;        // 아이콘이 하나씩 떨어지는 간격
+
+  // 편의시설 종류 → 아이콘 파일
+  var ICONS = {
+    mart: 'icons/mart.png',
+    convenience: 'icons/convenience.png',
+    daiso: 'icons/living.png',
+    oliveyoung: 'icons/cosmetics.png',
+    studycafe: 'icons/studycafe.png',
+    printcafe: 'icons/printcafe.png',
+    laundry: 'icons/laundry.png'
+  };
+  var HOME_ICON = 'icons/home.png';
 
   var map = null;
-  var marker = null;
-  var center = null;     // 지금 표시한 위치
-  var placeOverlays = [];  // 지도 위 편의시설 표시들
-  var ready = null;   // SDK 불러오기 Promise (한 번만)
+  var center = null;         // 지금 표시한 위치
+  var homeOverlay = null;    // 집 위치 아이콘
+  var placeOverlays = [];    // 편의시설 아이콘들
+  var popup = null;          // 누르면 나오는 설명 말풍선 (하나만 씀)
+  var openPin = null;        // 지금 말풍선이 열린 아이콘
+  var ready = null;          // SDK 불러오기 Promise (한 번만)
 
   function loadSdk() {
     if (ready) return ready;
@@ -33,7 +46,34 @@
     return ready;
   }
 
-  // 위치로 지도 옮기고 표시하기
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;   // 글자는 textContent로만 넣는다
+    return node;
+  }
+
+  function iconImg(src) {
+    var img = el('img');
+    img.src = src;
+    img.alt = '';
+    img.draggable = false;
+    return img;
+  }
+
+  function homeContent() {
+    var wrap = el('div', 'map-home map-drop');
+    wrap.setAttribute('aria-label', '집 위치');
+    var circle = el('span', 'map-icon map-icon-home');
+    circle.appendChild(iconImg(HOME_ICON));
+    wrap.appendChild(circle);
+    return wrap;
+  }
+
+  // 겹칠 때: 말풍선(20) > 집 아이콘(6) > 편의시설 아이콘(5).
+  // 집 아이콘은 늘 보이게 위에 두되, 눌림은 통과시켜(CSS pointer-events: none) 아래 아이콘을 누를 수 있게 한다.
+
+  // 위치로 지도 옮기고 집 아이콘 표시하기
   function show(container, lat, lng) {
     return loadSdk().then(function () {
       var position = new kakao.maps.LatLng(lat, lng);   // 위도, 경도 순서
@@ -41,45 +81,89 @@
       clearPlaces();
       if (!map) {
         map = new kakao.maps.Map(container, { center: position, level: DEFAULT_LEVEL });
-        marker = new kakao.maps.Marker({ map: map, position: position });
+        popup = new kakao.maps.CustomOverlay({ position: position, xAnchor: 0.5, yAnchor: 1, zIndex: 20, clickable: true });
+        kakao.maps.event.addListener(map, 'click', closePopup);   // 지도 빈 곳을 누르면 말풍선 닫기
       } else {
         map.relayout();
-        marker.setPosition(position);
         map.panTo(position);
       }
+      if (homeOverlay) homeOverlay.setMap(null);
+      homeOverlay = new kakao.maps.CustomOverlay({
+        map: map, position: position, content: homeContent(), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6
+      });
     });
   }
 
+  /* ---------- 누르면 나오는 말풍선 ---------- */
+  function openPopup(pin, place, position) {
+    if (openPin === pin) return closePopup();     // 같은 아이콘을 다시 누르면 닫기
+    closePopup();
+    var box = el('div', 'map-popup');
+    box.appendChild(el('strong', 'map-popup-name', place.name));
+    box.appendChild(el('span', 'map-popup-time',
+      '약 ' + place.walk_min + '분 · 직선 ' + place.distance_m.toLocaleString('ko-KR') + 'm'));
+    popup.setContent(box);
+    popup.setPosition(position);
+    popup.setMap(map);
+    openPin = pin;
+    pin.setAttribute('aria-expanded', 'true');
+  }
+
+  function closePopup() {
+    if (popup) popup.setMap(null);
+    if (openPin) openPin.setAttribute('aria-expanded', 'false');
+    openPin = null;
+  }
+
   function clearPlaces() {
+    closePopup();
     placeOverlays.forEach(function (o) { o.setMap(null); });
     placeOverlays = [];
   }
 
-  // 편의시설을 지도에 작은 이름표로 표시하고, 위치와 장소들이 모두 보이게 맞춘다
+  // 편의시설 아이콘 하나: 흰 원 받침 + 3D 아이콘 + '도보 N분'
+  function pinContent(type, label, place, order) {
+    var pin = el('button', 'map-pin map-drop');
+    pin.type = 'button';
+    pin.style.animationDelay = (order * DROP_DELAY_MS) + 'ms';
+    pin.setAttribute('aria-label', label + ' ' + place.name + ', 약 ' + place.walk_min + '분');
+    pin.setAttribute('aria-expanded', 'false');
+    var circle = el('span', 'map-icon');
+    circle.appendChild(iconImg(ICONS[type]));
+    pin.appendChild(circle);
+    pin.appendChild(el('span', 'map-pin-label', '도보 ' + place.walk_min + '분'));
+    return pin;
+  }
+
+  // 편의시설을 지도에 아이콘으로 표시하고, 위치와 장소들이 모두 보이게 맞춘다
   function showPlaces(groups) {
     return loadSdk().then(function () {
       if (!map) return;
       clearPlaces();
       var bounds = new kakao.maps.LatLngBounds();
       if (center) bounds.extend(center);
-      var count = 0;
 
+      // 가까운 곳부터 차례로 떨어지게 한 줄로 모은다
+      var items = [];
       groups.forEach(function (g) {
-        g.places.forEach(function (p) {
-          var position = new kakao.maps.LatLng(p.lat, p.lng);
-          var chip = document.createElement('div');   // 글자는 textContent로만 넣는다
-          chip.className = 'map-chip';
-          chip.textContent = SHORT_LABEL[g.type] || g.label;
-          chip.title = p.name;
-          placeOverlays.push(new kakao.maps.CustomOverlay({
-            map: map, position: position, content: chip, xAnchor: 0.5, yAnchor: 0.5, zIndex: 2
-          }));
-          bounds.extend(position);
-          count++;
+        g.places.forEach(function (p) { items.push({ type: g.type, label: g.label, place: p }); });
+      });
+      items.sort(function (a, b) { return a.place.distance_m - b.place.distance_m; });
+
+      items.forEach(function (item, i) {
+        var position = new kakao.maps.LatLng(item.place.lat, item.place.lng);
+        var pin = pinContent(item.type, item.label, item.place, i);
+        pin.addEventListener('click', function (event) {
+          event.stopPropagation();
+          openPopup(pin, item.place, position);
         });
+        placeOverlays.push(new kakao.maps.CustomOverlay({
+          map: map, position: position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: true
+        }));
+        bounds.extend(position);
       });
 
-      if (count) map.setBounds(bounds);
+      if (items.length) map.setBounds(bounds, 48, 32, 48, 32);
     });
   }
 
