@@ -49,6 +49,10 @@
   var dropped = {};          // 이미 떨어지는 효과를 보여 준 장소 (다시 그릴 때는 효과 없이)
   var popup = null;          // 말풍선 (하나만 씀)
   var openKey = null;        // 말풍선이 열린 장소
+  // 눌러서 펼친 묶음: 이 장소들은 다시 묶지 않고, 그래도 겹치면 그 자리에서 동그랗게 둘러 펼친다.
+  // 펼친 수준보다 더 축소하면 원래대로 묶는다.
+  // pending: 펼치려고 옮기고 확대하는 중 (이동이 먼저 끝나도 펼침을 풀지 않게)
+  var expanded = { keys: {}, level: null, pending: false };
   var filterBar = null;
   var ready = null;          // SDK 불러오기 Promise (한 번만)
 
@@ -118,6 +122,7 @@
 
   function setFilter(key, fit) {
     filter = key;
+    clearExpanded();
     renderFilters();
     closePopup();
     if (!map) return;
@@ -168,7 +173,7 @@
     box.appendChild(el('span', 'map-popup-time',
       '약 ' + item.place.walk_min + '분 · 직선 ' + item.place.distance_m.toLocaleString('ko-KR') + 'm'));
     popup.setContent(box);
-    popup.setPosition(item.position);
+    popup.setPosition(item.shown || item.position);
     popup.setMap(map);
     openKey = item.key;
   }
@@ -179,8 +184,11 @@
   }
 
   /* ---------- 장소 묶음 ---------- */
+  function clearExpanded() { expanded = { keys: {}, level: null, pending: false }; }
+
   function clearPlaces() {
     closePopup();
+    clearExpanded();
     layers = {};
     dropped = {};          // 새 동네에서는 다시 톡 떨어지게
     drawOverlays([]);
@@ -225,55 +233,94 @@
     overlays = list;
   }
 
+  // 겹친 장소들을 (x, y) 둘레에 동그랗게 놓는다 → 각 장소에 보여 줄 위치(shown)를 붙인다
+  function spreadInRing(g) {
+    var proj = map.getProjection();
+    var n = g.items.length;
+    var r = Math.max(CLUSTER_PX + 8, 58 * n / (2 * Math.PI));   // 아이콘 40px + '도보 N분' 글자가 안 겹치게 58px 간격
+    g.items.forEach(function (it, i) {
+      var a = -Math.PI / 2 + 2 * Math.PI * i / n;
+      it.shown = proj.coordsFromContainerPoint(new kakao.maps.Point(g.x + r * Math.cos(a), g.y + r * Math.sin(a)));
+    });
+  }
+
+  function pinFor(item, order) {
+    var pin = el('button', 'map-pin');
+    pin.type = 'button';
+    if (!dropped[item.key]) {                 // 처음 나타나는 장소만 톡 떨어지는 효과
+      pin.classList.add('map-drop');
+      pin.style.animationDelay = (order * DROP_DELAY_MS) + 'ms';
+      dropped[item.key] = true;
+    }
+    var circle = el('span', 'map-icon');
+    circle.appendChild(iconNode(item.type, item.label));
+    pin.appendChild(circle);
+    pin.appendChild(el('span', 'map-pin-label', '도보 ' + item.place.walk_min + '분'));   // 하나일 때만 도보 시간
+    pin.setAttribute('aria-label', item.label + ' ' + item.place.name + ', 약 ' + item.place.walk_min + '분');
+    if (openKey === item.key) pin.classList.add('is-open');
+    pin.addEventListener('click', function (event) { event.stopPropagation(); selectItem(item); });
+    var overlay = new kakao.maps.CustomOverlay({
+      map: map, position: item.shown || item.position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: true
+    });
+    overlay.__key = item.key;    // 어느 장소의 아이콘인지 (이 화면 코드에서만 씀)
+    return overlay;
+  }
+
+  function clusterPinFor(g, order) {
+    var first = g.items[0];
+    var pin = el('button', 'map-pin map-cluster');
+    pin.type = 'button';
+    if (g.items.some(function (it) { return !dropped[it.key]; })) {
+      pin.classList.add('map-drop');
+      pin.style.animationDelay = (order * DROP_DELAY_MS) + 'ms';
+      g.items.forEach(function (it) { dropped[it.key] = true; });
+    }
+    var circle = el('span', 'map-icon');
+    circle.appendChild(iconNode(first.type, first.label));
+    pin.appendChild(circle);
+    pin.appendChild(el('span', 'map-badge', String(g.items.length)));
+    pin.setAttribute('aria-label', first.label + ' ' + first.place.name + ' 외 ' + (g.items.length - 1) + '곳, 눌러서 펼치기');
+    pin.addEventListener('click', function (event) { event.stopPropagation(); expandGroup(g); });
+    return new kakao.maps.CustomOverlay({
+      map: map, position: first.position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: 7, clickable: true
+    });
+  }
+
   // 지금 확대 수준에서 아이콘(하나 또는 묶음)을 다시 그린다
   function render() {
     if (!map) return;
+    if (!expanded.pending && expanded.level != null && map.getLevel() > expanded.level) clearExpanded();   // 다시 축소하면 원래대로 묶기
     var items = visibleItems().sort(function (a, b) { return a.place.distance_m - b.place.distance_m; });
-    var groups = clusterItems(items);
-    var order = 0;
-    drawOverlays(groups.map(function (g) {
-      var first = g.items[0];
-      var isGroup = g.items.length > 1;
-      var pin = el('button', 'map-pin' + (isGroup ? ' map-cluster' : ''));
-      pin.type = 'button';
-      // 처음 나타나는 장소만 톡 떨어지는 효과
-      var fresh = g.items.some(function (it) { return !dropped[it.key]; });
-      if (fresh) {
-        pin.classList.add('map-drop');
-        pin.style.animationDelay = (order++ * DROP_DELAY_MS) + 'ms';
-        g.items.forEach(function (it) { dropped[it.key] = true; });
-      }
-      var circle = el('span', 'map-icon');
-      circle.appendChild(iconNode(first.type, first.label));
-      pin.appendChild(circle);
-      if (isGroup) {
-        pin.appendChild(el('span', 'map-badge', String(g.items.length)));
-        pin.setAttribute('aria-label', first.label + ' ' + first.place.name + ' 외 ' + (g.items.length - 1) + '곳, 눌러서 확대');
-      } else {
-        pin.setAttribute('aria-label', first.label + ' ' + first.place.name + ', 약 ' + first.place.walk_min + '분');
-        if (openKey === first.key) pin.classList.add('is-open');
-      }
-      pin.addEventListener('click', function (event) {
-        event.stopPropagation();
-        if (isGroup) expandGroup(g); else selectItem(first);
-      });
-      return new kakao.maps.CustomOverlay({
-        map: map, position: first.position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: isGroup ? 7 : 5, clickable: true
-      });
-    }));
+    var normal = items.filter(function (it) { return !expanded.keys[it.key]; });
+    var opened = items.filter(function (it) { return expanded.keys[it.key]; });
+    var list = [], order = 0;
+
+    clusterItems(normal).forEach(function (g) {
+      list.push(g.items.length > 1 ? clusterPinFor(g, order++) : pinFor(g.items[0], order++));
+    });
+    // 펼친 묶음: 배지 없이 하나씩. 그래도 겹치는 것은 동그랗게 둘러 놓는다.
+    clusterItems(opened).forEach(function (g) {
+      if (g.items.length > 1) spreadInRing(g);
+      g.items.forEach(function (it) { list.push(pinFor(it, order++)); });
+    });
+    drawOverlays(list);
+    // 말풍선이 열린 장소가 묶음 안으로 들어가면 말풍선도 닫는다
+    if (openKey && !list.some(function (o) { return o.__key === openKey; })) closePopup();
   }
 
   // 아이콘 하나: 그 위치로 부드럽게 옮기고 말풍선
   function selectItem(item) {
     if (openKey === item.key) { closePopup(); render(); return; }
-    map.panTo(item.position);
+    map.panTo(item.shown || item.position);
     openPopup(item);
     render();
   }
 
-  // 묶음: 묶음 가운데로 옮긴 뒤, 묶음 전체가 화면에 꽉 차게 확대한다 (아직 겹치면 또 누르면 된다)
+  // 묶음: 그 묶음의 장소는 모두 하나씩 펼친다(배지 없음).
+  // 묶음 가운데로 옮겨 묶음 전체가 화면에 꽉 차게 확대하고, 그래도 겹치는 것은 동그랗게 둘러 놓는다.
   function expandGroup(g) {
     closePopup();
+    g.items.forEach(function (it) { expanded.keys[it.key] = true; });
     var xs = g.items.map(function (it) { return it.px; }), ys = g.items.map(function (it) { return it.py; });
     var span = Math.max(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys));
     var container = document.getElementById('map');
@@ -283,9 +330,9 @@
     var steps = span > 0 ? Math.floor(Math.log2(Math.max(avail, 1) / span)) : level - MIN_LEVEL;
     var target = Math.max(MIN_LEVEL, level - Math.max(1, steps));
 
-    if (target === level) {
-      // 더 확대할 수 없을 만큼 붙어 있으면 첫 번째 곳 말풍선만 연다
-      selectItem(g.items[0]);
+    expanded.level = target;
+    if (target === level) {      // 더 확대할 수 없으면 이 자리에서 바로 둘러 펼친다
+      render();
       return;
     }
     var bounds = new kakao.maps.LatLngBounds();
@@ -293,7 +340,11 @@
     var mid = new kakao.maps.LatLng(
       (bounds.getSouthWest().getLat() + bounds.getNorthEast().getLat()) / 2,
       (bounds.getSouthWest().getLng() + bounds.getNorthEast().getLng()) / 2);
-    onceIdle(function () { map.setLevel(target, { anchor: mid, animate: true }); });
+    expanded.pending = true;
+    onceIdle(function () {
+      onceIdle(function () { expanded.pending = false; render(); });   // 확대까지 끝나면 펼친 상태로 그리기
+      map.setLevel(target, { anchor: mid, animate: true });
+    });
     map.panTo(mid);
   }
 

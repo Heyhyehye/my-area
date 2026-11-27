@@ -436,6 +436,21 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .map-canvas div:has(> .map-home) { pointer-events: none; }
 .map-icon-home { width: 52px; height: 52px; border: 2px solid var(--accent); }
 .map-icon-home img { width: 40px; height: 40px; }
+.map-pin-label {                      /* 아이콘 아래 '도보 N분' (묶이지 않은 아이콘만) */
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: rgba(255, 255, 255, .92);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .map-pin:focus-visible .map-icon,
 .map-pin.is-open .map-icon { outline: 3px solid var(--accent); outline-offset: 1px; }
 
