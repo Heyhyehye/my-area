@@ -5,12 +5,14 @@
   var NEAREST_SUBWAY = 2;
   var MAX_CANDIDATES = 3;
   var NO_DATA = '자료 없음';
+  var NOT_FOUND_MSG = '주소를 찾지 못했어요. 도로명이나 건물 이름으로 적어 주세요';
 
   // 저장한 후보는 이 화면의 메모리에만 둔다(새로고침하면 사라짐).
   // CLAUDE.md: 사용자가 적은 장소는 DB·로그·파일에 저장하지 않는다.
   // current: 지금 보고 있는 것 { kind: 'area' | 'address', id, name }
   var DEFAULT_AREA_ID = 'sinchon-station';
-  var state = { areas: [], current: null, candidates: [] };
+  // lookupSeq: 버튼을 빨리 여러 번 눌렀을 때 늦게 온 옛 결과로 지도가 움직이지 않게 하는 번호
+  var state = { areas: [], current: null, candidates: [], lookupSeq: 0 };
 
   var el = {
     form: document.getElementById('address-form'),
@@ -22,6 +24,9 @@
     resultName: document.getElementById('result-name'),
     sampleNote: document.getElementById('sample-note'),
     mapName: document.getElementById('map-name'),
+    map: document.getElementById('map'),
+    mapStatus: document.getElementById('map-status'),
+    foundLabel: document.getElementById('found-label'),
     stats: document.getElementById('stats'),
     facilities: document.getElementById('facilities'),
     transit: document.getElementById('transit'),
@@ -122,15 +127,27 @@
     el.resultKicker.textContent = isArea ? '선택한 동네' : '검색한 주소';
     el.resultName.textContent = current.name;
     el.mapName.textContent = current.name;
-    el.sampleNote.textContent = isArea
-      ? '지금은 예시 데이터라서 실제 동네 정보가 아니에요.'
-      : '지금은 예시 데이터라서 어떤 주소를 넣어도 같은 결과가 나와요.';
+    el.sampleNote.textContent = '지도 아래 정보는 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
     renderStats(info.stats);
     renderFacilities(info.facilities);
     renderTransit(info.transit);
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();
+  }
+
+  /* ---------- 지도 ---------- */
+  function foundText(loc) {
+    var text = '찾은 위치: ' + (loc.place_name ? loc.place_name + ' · ' : '') + loc.label;
+    return text + ' (출처: ' + loc.source + ')';
+  }
+
+  // 찾은 위치로 지도를 옮긴다. 결과는 화면에 보여 주기만 하고 저장하지 않는다.
+  function moveMap(loc) {
+    el.mapStatus.textContent = '';
+    return window.MapView.show(el.map, loc.lat, loc.lng).catch(function (err) {
+      el.mapStatus.textContent = err.message + ' 카카오 설정을 확인해 주세요.';
+    });
   }
 
   /* ---------- 동네 버튼 ---------- */
@@ -146,12 +163,26 @@
     });
   }
 
+  // 동네 버튼: 정보 카드는 예시 데이터, 지도는 동네 이름으로 검색한 위치(임시)
   function selectArea(area) {
+    var seq = ++state.lookupSeq;
     el.formMsg.textContent = '';
     return window.Api.getAreaInfo(area.id).then(function (info) {
       showInfo({ kind: 'area', id: area.id, name: area.name }, info);
+      el.foundLabel.textContent = '';
+      el.mapStatus.textContent = '위치를 찾는 중…';
+      return window.Api.geocode(area.name);
+    }).then(function (loc) {
+      if (seq !== state.lookupSeq) return;      // 그사이 다른 걸 눌렀으면 무시
+      if (loc.notFound) {
+        el.mapStatus.textContent = '‘' + area.name + '’ 위치를 찾지 못했어요.';
+        return;
+      }
+      el.foundLabel.textContent = '임시 위치 · ' + foundText(loc);
+      return moveMap(loc);
     }).catch(function (err) {
-      el.formMsg.textContent = err.message;
+      if (seq !== state.lookupSeq) return;
+      el.mapStatus.textContent = err.message;
     });
   }
 
@@ -164,15 +195,35 @@
       el.input.focus();
       return;
     }
-    el.formMsg.textContent = '';
+    var seq = ++state.lookupSeq;
+    var submitBtn = el.form.querySelector('button[type=submit]');
+    el.formMsg.textContent = '찾는 중…';
+    submitBtn.disabled = true;
 
-    window.Api.getPlaceInfo(address).then(function (info) {
-      showInfo({ kind: 'address', id: null, name: address }, info);   // 동네 버튼 선택은 풀린다
-      // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
-      el.result.focus({ preventScroll: true });
-      el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var found;
+    window.Api.geocode(address).then(function (loc) {
+      if (seq !== state.lookupSeq) return;
+      if (loc.notFound) {
+        el.formMsg.textContent = NOT_FOUND_MSG;   // 지금 보던 화면은 그대로 둔다
+        el.input.focus();
+        return;
+      }
+      found = loc;
+      return window.Api.getPlaceInfo(address).then(function (info) {
+        if (seq !== state.lookupSeq) return;
+        el.formMsg.textContent = '';
+        showInfo({ kind: 'address', id: null, name: address }, info);   // 동네 버튼 선택은 풀린다
+        el.foundLabel.textContent = foundText(found);
+        moveMap(found);
+        // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
+        el.result.focus({ preventScroll: true });
+        el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
       el.formMsg.textContent = err.message;
+    }).then(function () {
+      submitBtn.disabled = false;
     });
   });
 

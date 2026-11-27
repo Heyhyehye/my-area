@@ -142,23 +142,51 @@ h4 { margin: 0; }
   font-size: 14px;
 }
 
-.map-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+.map-box {
+  position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: 360px;
+  max-height: 400px;
+  min-height: 240px;
   margin-top: 16px;
-  background: var(--map-bg);
+  background: var(--map-bg);          /* 지도가 뜨기 전·못 뜰 때 보이는 회색 */
   border-radius: var(--radius);
-  color: var(--muted);
-  font-weight: 600;
+  overflow: hidden;
 }
-.map-placeholder small { font-weight: 400; }
-.map-name { font-size: 20px; color: var(--text); text-align: center; }
+.map-canvas { position: absolute; inset: 0; }
+.map-name {                           /* 지금 보고 있는 동네·주소 이름 */
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 15px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+.map-name:empty { display: none; }
+.map-status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+.map-status:empty { display: none; }
+.found-label { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 
 /* 동네 버튼 */
 .area-picker { margin-top: 8px; }

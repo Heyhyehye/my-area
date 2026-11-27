@@ -1,6 +1,6 @@
 /* 화면은 데이터를 이 파일의 함수로만 받습니다.
- * 지금은 useMock = true 로 예시 데이터(sample-data.js)를 돌려줍니다.
- * 나중에 서버 호출로 바꿉니다. */
+ * - 동네 정보 카드(편의시설·교통·숫자): 아직 useMock = true 로 예시 데이터(sample-data.js)
+ * - 위치 검색·지도 설정: 실제 서버(/api/...) 호출 */
 (function () {
   var useMock = true;
 
@@ -34,5 +34,34 @@
     return Promise.resolve(copy(window.SAMPLE_DATA.address_info));
   }
 
-  window.Api = { getAreas: getAreas, getAreaInfo: getAreaInfo, getPlaceInfo: getPlaceInfo };
+  /* ---------- 실제 서버 호출 (카카오는 서버를 거쳐 부른다) ---------- */
+
+  // 지도용 설정 (카카오 JS 키)
+  function getConfig() {
+    return fetch('/api/config').then(function (res) {
+      if (!res.ok) throw new Error('지도 설정을 불러오지 못했어요.');
+      return res.json();
+    });
+  }
+
+  // 주소·장소 이름 → 위치. 주소가 URL에 남지 않게 POST 본문으로 보낸다.
+  // 못 찾으면 { notFound: true } 를 돌려준다.
+  function geocode(query) {
+    return fetch('/api/geocode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: query })
+    }).then(function (res) {
+      if (res.status === 404) return { notFound: true };
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '위치 검색이 잠시 안 돼요.');
+        return body;
+      });
+    });
+  }
+
+  window.Api = {
+    getAreas: getAreas, getAreaInfo: getAreaInfo, getPlaceInfo: getPlaceInfo,
+    getConfig: getConfig, geocode: geocode
+  };
 })();

@@ -39,14 +39,16 @@
         <span id="result-kicker" class="result-kicker"></span>
         <span id="result-name"></span>
       </h2>
+      <p id="found-label" class="found-label"></p>
       <p id="sample-note" class="sample-note"></p>
 
-      <!-- 4. 지도 자리 -->
-      <div id="map" class="map-placeholder" role="img" aria-label="지도 자리">
+      <!-- 4. 지도 (카카오맵) -->
+      <div class="map-box">
+        <div id="map" class="map-canvas" aria-label="지도"></div>
         <strong id="map-name" class="map-name"></strong>
-        <span>지도 자리</span>
-        <small>나중에 카카오맵으로 바뀌어요</small>
+        <p id="map-status" class="map-status" role="status" aria-live="polite">지도를 불러오는 중…</p>
       </div>
+      <p id="map-source" class="source">지도·위치: 카카오맵, 카카오 로컬 API (볼 때마다 새로 조회)</p>
 
       <!-- 5. 숫자 정보 -->
       <h3>숫자로 보기</h3>
@@ -76,6 +78,7 @@
 
   <script src="js/sample-data.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
