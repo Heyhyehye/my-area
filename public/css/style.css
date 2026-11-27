@@ -626,11 +626,13 @@ body.detail-open { padding-bottom: 52vh; }     /* 휴대폰: 시트에 가려진
   right: 10px;
   z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;               /* 세부 칩은 '전체·생활·교통' 오른쪽에 한 줄로 */
+  align-items: center;
   gap: 6px;
   pointer-events: none;              /* 버튼 사이 빈 곳은 지도를 그대로 움직일 수 있게 */
 }
+.map-seg { flex: none; }
+.map-subs { flex: 1 1 auto; min-width: 0; padding: 3px 2px 5px; }
 .map-seg, .map-sub { pointer-events: auto; }
 .map-seg {
   display: inline-flex;
