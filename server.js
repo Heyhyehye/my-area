@@ -374,6 +374,153 @@ app.post('/api/transit-nearby', async (req, res) => {
   });
 });
 
+/* ---------- 평균 월세 (국토교통부 전월세 실거래가) ---------- */
+// 공식 문서(공공데이터포털 기술문서·명세):
+//   단독/다가구 data.go.kr/data/15126472 → RTMSDataSvcSHRent/getRTMSDataSvcSHRent
+//   연립다세대  data.go.kr/data/15126473 → RTMSDataSvcRHRent/getRTMSDataSvcRHRent
+//   오피스텔    data.go.kr/data/15126475 → RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent
+//   요청: serviceKey, LAWD_CD(법정동코드 앞 5자리), DEAL_YMD(계약년월 6자리), pageNo, numOfRows / 응답: XML
+// 법정동은 카카오 '좌표로 행정구역정보 변환'(coord2regioncode)의 region_type 'B' 결과로 찾는다.
+const RENT_TYPES = [
+  { key: 'sh',   label: '단독·다가구', svc: 'RTMSDataSvcSHRent' },
+  { key: 'rh',   label: '연립·다세대', svc: 'RTMSDataSvcRHRent' },
+  { key: 'offi', label: '오피스텔',     svc: 'RTMSDataSvcOffiRent' }
+];
+const RENT_MONTHS = 6;          // 최근 6개월
+const RENT_PAGE_ROWS = 1000;
+const RENT_FEW = 10;            // 이보다 적으면 '참고만' 안내
+
+// 지난달부터 거꾸로 6개월 (이번 달은 신고가 다 들어오지 않아 뺀다). 한국 시간 기준.
+function recentMonths(n) {
+  const now = new Date(Date.now() + 9 * 3600 * 1000);
+  let y = now.getUTCFullYear(), m = now.getUTCMonth() + 1;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    m -= 1; if (m === 0) { m = 12; y -= 1; }
+    out.unshift(`${y}${String(m).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+// 응답 XML의 <item> 하나하나를 { 태그: 값 } 으로 (항목이 평평해서 간단히 읽는다)
+function parseItems(xml) {
+  return (xml.match(/<item>[\s\S]*?<\/item>/g) || []).map(block => {
+    const row = {};
+    for (const m of block.matchAll(/<(\w+)>([^<]*)<\/\1>/g)) row[m[1]] = m[2].trim();
+    return row;
+  });
+}
+
+async function rentPage(svc, lawdCd, ymd, pageNo) {
+  const url = `https://apis.data.go.kr/1613000/${svc}/get${svc}?` + new URLSearchParams({
+    serviceKey: process.env.DATA_GO_KR_API_KEY, LAWD_CD: lawdCd, DEAL_YMD: ymd,
+    pageNo: String(pageNo), numOfRows: String(RENT_PAGE_ROWS)
+  });
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  const xml = await res.text();
+  const code = (xml.match(/<resultCode>([^<]*)<\/resultCode>/) || [])[1];
+  if (!res.ok || code !== '000') {
+    const err = new Error('RENT_ERROR');
+    err.code = code || (xml.match(/<returnReasonCode>([^<]*)/) || [])[1] || String(res.status);   // 키·주소는 남기지 않는다
+    throw err;
+  }
+  return { items: parseItems(xml), total: Number((xml.match(/<totalCount>(\d+)/) || [])[1] || 0) };
+}
+
+async function rentMonth(svc, lawdCd, ymd) {
+  const first = await rentPage(svc, lawdCd, ymd, 1);
+  let items = first.items;
+  for (let page = 2; (page - 1) * RENT_PAGE_ROWS < first.total; page++) {
+    items = items.concat((await rentPage(svc, lawdCd, ymd, page)).items);
+  }
+  return items;
+}
+
+function toNumber(v) {
+  const n = Number(String(v ?? '').replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : NaN;
+}
+
+async function kakaoRegionB(lat, lng) {
+  const url = 'https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?' + new URLSearchParams({ x: String(lng), y: String(lat) });
+  const res = await fetch(url, {
+    headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` },
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!res.ok) { const err = new Error('KAKAO_ERROR'); err.status = res.status; throw err; }
+  const body = await res.json();
+  return (body.documents || []).find(d => d.region_type === 'B') || null;
+}
+
+// 위치 → 그 법정동의 최근 6개월 월세 계약 평균. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
+app.post('/api/rent', async (req, res) => {
+  const from = validLatLng(req.body);
+  if (!from) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  if (!process.env.KAKAO_REST_API_KEY || !process.env.DATA_GO_KR_API_KEY) {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '월세 자료 설정이 아직 없어요.' });
+  }
+
+  let region;
+  try {
+    region = await kakaoRegionB(from.lat, from.lng);
+  } catch (err) {
+    return kakaoFailed(res, err);
+  }
+  if (!region || !/^\d{10}$/.test(region.code || '')) {
+    return res.status(404).json({ error: 'NO_REGION', message: '이 위치의 법정동을 찾지 못했어요.' });
+  }
+  const lawdCd = region.code.slice(0, 5);
+  const dong = region.region_3depth_name;
+  const months = recentMonths(RENT_MONTHS);
+
+  // 3종류 × 6개월. 한 종류라도 실패하면 그 종류를 알려 준다.
+  const results = await Promise.all(RENT_TYPES.map(async t => {
+    try {
+      const lists = await Promise.all(months.map(ymd => rentMonth(t.svc, lawdCd, ymd)));
+      return { type: t, items: lists.flat(), ok: true };
+    } catch (err) {
+      console.error('전월세 실거래가 조회 실패:', t.svc, err.code || err.name);
+      return { type: t, items: [], ok: false };
+    }
+  }));
+
+  // 같은 법정동 + 월세가 있는 계약만 (월세 0원은 전세)
+  const contracts = [];
+  const byType = {};
+  for (const r of results) {
+    const mine = r.items
+      .filter(it => it.umdNm === dong)
+      .map(it => ({ rent: toNumber(it.monthlyRent), deposit: toNumber(it.deposit) }))
+      .filter(c => c.rent > 0 && Number.isFinite(c.deposit));
+    byType[r.type.key] = { label: r.type.label, count: mine.length, ok: r.ok };
+    contracts.push(...mine);
+  }
+  const failed = results.filter(r => !r.ok).map(r => r.type.label);
+  if (failed.length === RENT_TYPES.length) {
+    return res.status(502).json({ error: 'RENT_ERROR', message: '월세 자료를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.' });
+  }
+
+  const count = contracts.length;
+  const avg = key => (count ? Math.round(contracts.reduce((s, c) => s + c[key], 0) / count) : null);   // 만 원, 반올림
+  const fmt = ymd => `${ymd.slice(0, 4)}.${ymd.slice(4)}`;
+  res.json({
+    dong,
+    dong_full: region.address_name,
+    period: { from: fmt(months[0]), to: fmt(months[months.length - 1]) },
+    count,
+    avg_monthly_rent: avg('rent'),     // 만 원
+    avg_deposit: avg('deposit'),       // 만 원
+    few: count < RENT_FEW,
+    by_type: RENT_TYPES.map(t => byType[t.key]),
+    failed_types: failed,
+    source: {
+      name: '국토교통부 전월세 실거래가(단독·다가구, 연립·다세대, 오피스텔)',
+      as_of: `${fmt(months[0])}~${fmt(months[months.length - 1])} 계약, ${nowKst()} 조회`,
+      is_sample: false
+    }
+  });
+});
+
 /* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
 // 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
 const ROUTE_MESSAGES = {

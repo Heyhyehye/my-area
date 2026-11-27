@@ -11,14 +11,12 @@
 (function () {
   var SAMPLE_SOURCE = { name: '예시 데이터', as_of: null, is_sample: true };
 
-  // v: { rent, noise, slope }
-  // 편의시설·대중교통은 이제 실제 데이터라서 여기에 없다. 숫자 카드만 예시.
+  // v: { noise, slope }
+  // 편의시설·대중교통·평균 월세는 이제 실제 데이터라서 여기에 없다. 소음·경사도만 예시.
   function buildInfo(v) {
     return {
       is_sample: true,
       stats: [
-        { key: 'rent',  label: '평균 월세', value: v.rent,  unit: '만 원', basis: '집 주변 500m 안 월세 계약 · 보증금 제외',
-          source: SAMPLE_SOURCE, is_sample: true },
         { key: 'noise', label: '소음',      value: v.noise, unit: 'dB',   basis: '밤 시간대 평균 소음',
           source: SAMPLE_SOURCE, is_sample: true },
         { key: 'slope', label: '경사도',    value: v.slope, unit: '%',    basis: '집 주변 길의 평균 기울기',
@@ -32,14 +30,14 @@
 
     // 동네별 정보 (예시)
     area_info: {
-      'sinchon-station': buildInfo({ rent: 62, noise: 56, slope: 2 }),
-      'yeonhui':         buildInfo({ rent: 55, noise: 45, slope: 7 }),
-      'north-gate':      buildInfo({ rent: 50, noise: 47, slope: 9 }),
-      'yeonnam-donggyo': buildInfo({ rent: 60, noise: 53, slope: 3 }),
-      'ewha':            buildInfo({ rent: 57, noise: 51, slope: 5 })
+      'sinchon-station': buildInfo({ noise: 56, slope: 2 }),
+      'yeonhui':         buildInfo({ noise: 45, slope: 7 }),
+      'north-gate':      buildInfo({ noise: 47, slope: 9 }),
+      'yeonnam-donggyo': buildInfo({ noise: 53, slope: 3 }),
+      'ewha':            buildInfo({ noise: 51, slope: 5 })
     },
 
     // 주소로 검색했을 때의 정보. 예시라서 어떤 주소를 넣어도 같은 값이 나온다.
-    address_info: buildInfo({ rent: 58, noise: 52, slope: 4 })
+    address_info: buildInfo({ noise: 52, slope: 4 })
   };
 })();

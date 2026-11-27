@@ -224,6 +224,16 @@ h4 { margin: 0; }
 .stat-label { font-size: 14px; color: var(--muted); font-weight: 600; }
 .stat-value { margin-top: 4px; font-size: 26px; font-weight: 700; }
 .stat-basis { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.stat-sub { margin-top: 2px; font-size: 16px; font-weight: 600; }
+.stat-warn {                          /* 계약이 적을 때 안내 (경고색 대신 중립 강조) */
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
 
 .info-grid {
   display: grid;

@@ -106,8 +106,59 @@
   }
 
   /* ---------- 숫자 정보 카드 ---------- */
+  // 평균 월세 카드 (국토교통부 전월세 실거래가). data가 없으면 message를 보여 준다.
+  function rentCard(data, message) {
+    var card = make('div', 'stat-card');
+    card.id = 'rent-card';
+    var head = make('div', 'card-head');
+    head.appendChild(make('span', 'stat-label', '평균 월세'));
+    card.appendChild(head);
+
+    if (!data) {
+      card.appendChild(make('div', 'stat-value', NO_DATA));
+      if (message) card.appendChild(make('div', 'stat-basis', message));
+      card.appendChild(make('div', 'source', '출처: 국토교통부 전월세 실거래가'));
+      return card;
+    }
+
+    var value = data.avg_monthly_rent == null ? NO_DATA : data.avg_monthly_rent.toLocaleString('ko-KR') + ' 만 원';
+    card.appendChild(make('div', 'stat-value', value));
+    if (data.count > 0) {
+      card.appendChild(make('div', 'stat-sub', '평균 보증금 ' + data.avg_deposit.toLocaleString('ko-KR') + ' 만 원'));
+    }
+    card.appendChild(make('div', 'stat-basis',
+      data.dong + ' 월세 계약 ' + data.count.toLocaleString('ko-KR') + '건 · ' + data.period.from + '~' + data.period.to + ' 계약'));
+    card.appendChild(make('div', 'stat-basis',
+      data.by_type.map(function (t) { return t.label + ' ' + t.count + '건'; }).join(' · ')));
+    // 계약이 0건이면 '자료 없음'만, 1~9건이면 '참고만' 안내
+    if (data.few && data.count > 0) card.appendChild(make('p', 'stat-warn', '계약이 적어 참고만 하세요'));
+    if (data.failed_types.length) {
+      card.appendChild(make('p', 'card-note', data.failed_types.join(', ') + ' 자료는 불러오지 못해서 빠졌어요.'));
+    }
+    card.appendChild(make('div', 'source', sourceText(data.source)));
+    return card;
+  }
+
+  function setRentCard(data, message) {
+    var old = document.getElementById('rent-card');
+    var card = rentCard(data, message);
+    if (old) old.replaceWith(card); else el.stats.insertBefore(card, el.stats.firstChild);
+  }
+
+  function loadRent(loc, seq) {
+    setRentCard(null, '찾는 중…');
+    return window.Api.getRent(loc.lat, loc.lng).then(function (data) {
+      if (seq !== state.lookupSeq) return;
+      setRentCard(data);
+    }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
+      setRentCard(null, err.message);
+    });
+  }
+
   function renderStats(stats) {
     el.stats.textContent = '';
+    el.stats.appendChild(rentCard(null, '찾는 중…'));
     stats.forEach(function (s) {
       var card = make('div', 'stat-card');
       var head = make('div', 'card-head');
@@ -300,6 +351,7 @@
     el.facilityNote.textContent = '위치를 찾지 못해서 편의시설을 찾을 수 없어요.';
     renderTransitMessage(NO_DATA);
     el.transitNote.textContent = '위치를 찾지 못해서 대중교통을 찾을 수 없어요.';
+    setRentCard(null, '위치를 찾지 못해서 월세 자료를 찾을 수 없어요.');
     window.MapView.clearPlaces();
   }
 
@@ -355,7 +407,7 @@
     el.resultKicker.textContent = isArea ? '선택한 동네' : '검색한 주소';
     el.resultName.textContent = current.name;
     el.mapName.textContent = current.name;
-    el.sampleNote.textContent = '편의시설·대중교통은 실제 데이터예요. 숫자 카드는 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
+    el.sampleNote.textContent = '평균 월세·편의시설·대중교통은 실제 데이터예요. 소음·경사도는 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
     renderStats(info.stats);
     renderFacilityMessage('찾는 중…');
     renderTransitMessage('찾는 중…');
@@ -411,6 +463,7 @@
       moveMap(loc);
       setHome(loc);
       loadTransit(loc, seq);
+      loadRent(loc, seq);
       return loadFacilities(loc, seq);
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
@@ -451,6 +504,7 @@
         setHome(found);
         loadFacilities(found, seq);
         loadTransit(found, seq);
+        loadRent(found, seq);
         // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
         el.result.focus({ preventScroll: true });
         el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -99,6 +99,20 @@
     });
   }
 
+  // 위치 → 그 법정동의 최근 6개월 월세 계약 평균 (국토교통부 전월세 실거래가). 위치는 POST 본문으로 보낸다.
+  function getRent(lat, lng) {
+    return fetch('/api/rent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: lat, lng: lng })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '월세 자료를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -126,6 +140,6 @@
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,
-    getTransitNearby: getTransitNearby
+    getTransitNearby: getTransitNearby, getRent: getRent
   };
 })();
