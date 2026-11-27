@@ -31,14 +31,16 @@
   // 아이콘 파일이 없는 종류에 사용할 텍스트 대체 표시
   var TEXT_ICONS = { bus: '버스', subway: '지하철' };
 
-  // 지도 위 종류 버튼 (순서대로)
+  // 지도 위 종류 버튼은 세 개만: 전체 · 생활 · 교통
+  // 세부 종류(마트, 편의점 …)는 생활 편의 상세 화면에서 고른다 (setFilter('mart') 처럼).
   var FILTERS = [
     { key: 'all', label: '전체' },
-    { key: 'mart', label: '마트' }, { key: 'convenience', label: '편의점' }, { key: 'daiso', label: '다이소' },
-    { key: 'oliveyoung', label: '올리브영' }, { key: 'studycafe', label: '스터디카페' },
-    { key: 'printcafe', label: '프린트카페' }, { key: 'laundry', label: '세탁소' },
-    { key: 'bus', label: '버스', transit: true }, { key: 'subway', label: '지하철', transit: true }
+    { key: 'life', label: '생활' },
+    { key: 'transit', label: '교통', transit: true }
   ];
+  var TYPE_LABEL = { mart: '마트', convenience: '편의점', daiso: '다이소', oliveyoung: '올리브영',
+                     studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', bus: '버스', subway: '지하철' };
+  function groupOf(type) { return (type === 'bus' || type === 'subway') ? 'transit' : 'life'; }
 
   var map = null;
   var center = null;         // 지금 표시한 집 위치
@@ -108,13 +110,11 @@
     FILTERS.forEach(function (f) {
       var b = el('button', 'map-filter' + (f.transit ? ' map-filter-transit' : ''));
       b.type = 'button';
-      b.setAttribute('aria-pressed', filter === f.key ? 'true' : 'false');
-      if (ICONS[f.key]) {   // 전체 버튼을 제외한 각 종류의 아이콘
-        var ic = el('span', 'map-filter-icon');
-        ic.appendChild(iconNode(f.key, f.label));
-        b.appendChild(ic);
-      }
-      b.appendChild(document.createTextNode(f.label));
+      // 세부 종류를 보고 있으면 그 묶음 버튼이 눌린 상태로, 이름 옆에 종류를 붙인다 (예: 생활 · 마트)
+      var fine = filter !== 'all' && filter !== 'life' && filter !== 'transit';
+      var pressed = filter === f.key || (fine && f.key === groupOf(filter));
+      b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      b.appendChild(document.createTextNode(pressed && fine ? f.label + ' · ' + TYPE_LABEL[filter] : f.label));
       b.addEventListener('click', function () { setFilter(f.key, true); });
       filterBar.appendChild(b);
     });
@@ -197,7 +197,11 @@
   function visibleItems() {
     var all = [];
     Object.keys(layers).forEach(function (name) { all = all.concat(layers[name]); });
-    return all.filter(function (it) { return filter === 'all' || it.type === filter; });
+    return all.filter(function (it) {
+      if (filter === 'all') return true;
+      if (filter === 'life' || filter === 'transit') return groupOf(it.type) === filter;
+      return it.type === filter;
+    });
   }
 
   // 집 위치와 지금 보이는 장소가 화면에 다 들어오게 맞춘다
@@ -378,7 +382,8 @@
       layers[name].forEach(function (it) { if (it.key === key) item = it; });
     });
     if (!item) return;
-    if (filter !== 'all' && filter !== type) setFilter('all', false);   // 다른 종류만 보고 있었으면 전체로
+    // 지금 필터에 이 장소가 안 보이면 보이게 바꾼다 (전체·같은 묶음·같은 종류면 그대로)
+    if (filter !== 'all' && filter !== type && filter !== groupOf(type)) setFilter('all', false);
     closePopup();
     var go = function () {
       map.panTo(item.position);
@@ -406,6 +411,8 @@
 
   window.MapView = {
     show: show, showPlaces: showPlaces, clearPlaces: clearPlaces,
-    iconFor: iconFor, mountFilters: mountFilters, focusPlace: focusPlace
+    iconFor: iconFor, mountFilters: mountFilters, focusPlace: focusPlace,
+    setFilter: function (key) { setFilter(key, true); },
+    getFilter: function () { return filter; }
   };
 })();

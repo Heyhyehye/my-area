@@ -19,66 +19,17 @@
     <p class="notice-pill" role="note">참고용 정보이며 계약 판단을 대신하지 않습니다 · <b>예시 데이터</b> 표시가 붙은 숫자(경사도)는 화면 확인용이에요</p>
   </header>
 
+  <!-- 메인: 주소 검색 · 동네 칩 · 지도 · 요약 카드 6개 -->
   <main class="layout">
-    <!-- 찾기: 주소 · 동네 · 학교·직장 -->
-    <section class="panel controls" aria-label="동네 찾기">
-      <form id="address-form" class="row-form" novalidate>
-        <label for="address-input" class="sr-only">집 주소</label>
-        <input id="address-input" name="address" type="text" autocomplete="off"
-               placeholder="집 주소 (예: 서울 서대문구 연세로 50)" maxlength="100">
-        <button type="submit" class="btn btn-primary">보기</button>
-      </form>
+    <form id="address-form" class="row-form search" novalidate>
+      <label for="address-input" class="sr-only">집 주소</label>
+      <input id="address-input" name="address" type="text" autocomplete="off"
+             placeholder="집 주소 (예: 서울 서대문구 연세로 50)" maxlength="100">
+      <button type="submit" class="btn btn-primary">보기</button>
       <p id="form-message" class="message" role="status" aria-live="polite"></p>
+    </form>
 
-      <div id="area-buttons" class="area-buttons" role="group" aria-label="동네 고르기"></div>
-
-      <form id="commute-form" class="row-form commute-row" novalidate>
-        <label for="commute-input" class="sr-only">학교나 직장 (이름 또는 주소)</label>
-        <input id="commute-input" name="commute" type="text" autocomplete="off"
-               placeholder="학교·직장 (예: 연세대학교)" maxlength="100">
-        <label for="commute-days" class="sr-only">일주일에 가는 날</label>
-        <select id="commute-days">
-          <option value="1">주 1일</option><option value="2">주 2일</option><option value="3">주 3일</option>
-          <option value="4">주 4일</option><option value="5" selected>주 5일</option><option value="6">주 6일</option>
-          <option value="7">주 7일</option>
-        </select>
-        <button type="submit" class="btn btn-soft">등록</button>
-      </form>
-      <p id="commute-message" class="message" role="status" aria-live="polite"></p>
-      <p class="hint">입력한 주소와 학교·직장은 결과를 보여 주는 데만 쓰고 저장하지 않아요.</p>
-    </section>
-
-    <!-- 요약: 동네 이름 + 후보로 저장 + 핵심 숫자 4개 -->
-    <section id="result" class="panel summary" aria-labelledby="result-title" tabindex="-1">
-      <div class="summary-head">
-        <div class="summary-title">
-          <p id="result-kicker" class="kicker"></p>
-          <h2 id="result-title">
-            <span id="result-name"></span>
-            <button type="button" class="info-btn" data-info="info-location" aria-expanded="false" aria-controls="info-location" aria-label="위치 출처 보기">ⓘ</button>
-          </h2>
-        </div>
-        <button type="button" id="save-btn" class="btn btn-primary btn-save">후보로 저장</button>
-      </div>
-      <div id="info-location" class="info-box" hidden></div>
-      <p id="save-message" class="message" role="status" aria-live="polite"></p>
-
-      <div class="kpis">
-        <div class="kpi kpi-rent" id="kpi-rent"></div>
-        <div class="kpi kpi-time" id="kpi-time"></div>
-        <div class="kpi kpi-fare" id="kpi-fare"></div>
-        <div class="kpi kpi-noise" id="kpi-noise"></div>
-      </div>
-    </section>
-
-    <!-- 저장한 후보: AI 요약 + 내 메모 (이 화면 메모리에만, 새로고침하면 사라짐) -->
-    <section id="saved" class="panel saved-panel" aria-labelledby="saved-title" hidden>
-      <div class="sec-head">
-        <h3 id="saved-title">저장한 후보 <span id="saved-count" class="saved-count"></span></h3>
-      </div>
-      <ul id="saved-list" class="cand-list"></ul>
-      <p class="hint">후보와 메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요.</p>
-    </section>
+    <div id="area-buttons" class="area-buttons" role="group" aria-label="동네 고르기"></div>
 
     <!-- 지도 (컴퓨터에서는 왼쪽에 고정) -->
     <div class="map-wrap">
@@ -90,45 +41,73 @@
       </div>
     </div>
 
-    <!-- 자세히 -->
-    <div class="details">
-      <section class="panel" aria-labelledby="sec-numbers">
-        <div class="sec-head">
-          <h3 id="sec-numbers">숫자 자세히</h3>
-          <button type="button" class="info-btn" data-info="info-numbers" aria-expanded="false" aria-controls="info-numbers" aria-label="숫자 출처 보기">ⓘ</button>
-        </div>
-        <div id="info-numbers" class="info-box" hidden></div>
+    <!-- 요약 카드 6개: 카드 한 장에 숫자 하나 + 한 줄 설명. 누르면 상세 화면 -->
+    <section class="cards" aria-label="동네 요약">
+      <button type="button" class="card card-rent" data-view="rent" id="card-rent"></button>
+      <button type="button" class="card card-commute" data-view="commute" id="card-commute"></button>
+      <button type="button" class="card card-life" data-view="life" id="card-life"></button>
+      <button type="button" class="card card-transit" data-view="transit" id="card-transit"></button>
+      <button type="button" class="card card-noise" data-view="noise" id="card-noise"></button>
+      <button type="button" class="card card-saved" data-view="saved" id="card-saved"></button>
+    </section>
+  </main>
+
+  <!-- 상세 화면: 휴대폰은 아래에서 올라오는 시트, 컴퓨터는 오른쪽 패널. 지도는 계속 보인다 -->
+  <aside id="detail" class="detail" role="dialog" aria-modal="false" aria-labelledby="detail-title" inert>
+    <div class="detail-grab" aria-hidden="true"></div>
+    <div class="detail-head">
+      <h2 id="detail-title" tabindex="-1"></h2>
+      <button type="button" class="info-btn" id="detail-info-btn" aria-expanded="false" aria-controls="detail-info" aria-label="출처 보기">ⓘ</button>
+      <button type="button" class="detail-close" id="detail-close" aria-label="닫고 메인으로">✕</button>
+    </div>
+    <div id="detail-info" class="info-box" hidden></div>
+
+    <div class="detail-body">
+      <section class="view" data-view="rent" hidden>
         <div id="rent-detail" class="rent-detail"></div>
+      </section>
+
+      <section class="view" data-view="commute" hidden>
+        <form id="commute-form" class="row-form commute-row" novalidate>
+          <label for="commute-input" class="sr-only">학교나 직장 (이름 또는 주소)</label>
+          <input id="commute-input" name="commute" type="text" autocomplete="off"
+                 placeholder="학교·직장 (예: 연세대학교)" maxlength="100">
+          <label for="commute-days" class="sr-only">일주일에 가는 날</label>
+          <select id="commute-days">
+            <option value="1">주 1일</option><option value="2">주 2일</option><option value="3">주 3일</option>
+            <option value="4">주 4일</option><option value="5" selected>주 5일</option><option value="6">주 6일</option>
+            <option value="7">주 7일</option>
+          </select>
+          <button type="submit" class="btn btn-soft">등록</button>
+        </form>
+        <p id="commute-message" class="message" role="status" aria-live="polite"></p>
+        <p class="hint">입력한 학교·직장은 경로를 찾는 데만 쓰고 저장하지 않아요.</p>
+        <div id="commute-result" class="commute-card"></div>
+      </section>
+
+      <section class="view" data-view="life" hidden>
+        <p class="hint view-hint">종류를 누르면 지도에 그 종류만 보여요. 가게 이름을 누르면 지도에서 위치를 보여 줘요.</p>
+        <div id="life-tiles" class="tiles"></div>
+      </section>
+
+      <section class="view" data-view="transit" hidden>
+        <div id="transit-tiles" class="tiles tiles-big"></div>
+      </section>
+
+      <section class="view" data-view="noise" hidden>
+        <div id="noise-detail"></div>
         <div id="stats" class="mini-stats"></div>
       </section>
 
-      <section class="panel" aria-labelledby="sec-facilities">
-        <div class="sec-head">
-          <h3 id="sec-facilities">가까운 편의시설</h3>
-          <button type="button" class="info-btn" data-info="info-facilities" aria-expanded="false" aria-controls="info-facilities" aria-label="편의시설 출처 보기">ⓘ</button>
-          <span class="sec-sub">종류마다 가까운 2곳 · 직선거리 기준</span>
-        </div>
-        <div id="info-facilities" class="info-box" hidden></div>
-        <table class="place-table" id="facilities"></table>
+      <section class="view" data-view="saved" hidden>
+        <button type="button" id="save-btn" class="btn btn-primary btn-save">♡ 후보로 저장</button>
+        <p id="save-message" class="message" role="status" aria-live="polite"></p>
+        <p id="saved-empty" class="hint">아직 저장한 후보가 없어요. 위 버튼으로 지금 보는 동네를 저장해 보세요.</p>
+        <ul id="saved-list" class="cand-list"></ul>
+        <p class="hint">후보와 메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요.</p>
       </section>
-
-      <section class="panel" aria-labelledby="sec-transit">
-        <div class="sec-head">
-          <h3 id="sec-transit">교통</h3>
-          <button type="button" class="info-btn" data-info="info-transit" aria-expanded="false" aria-controls="info-transit" aria-label="교통 출처 보기">ⓘ</button>
-        </div>
-        <div id="info-transit" class="info-box" hidden></div>
-        <div id="commute-result" class="commute-card"></div>
-        <table class="place-table" id="transit"></table>
-      </section>
-
-      <footer class="panel sources" aria-labelledby="sec-sources">
-        <h3 id="sec-sources">출처 모음</h3>
-        <ul id="source-list" class="source-list"></ul>
-        <p class="hint">참고용 정보이며 계약 판단을 대신하지 않습니다. ‘예시 데이터’ 표시가 붙은 숫자는 화면 확인용으로 만든 값이에요.</p>
-      </footer>
     </div>
-  </main>
+  </aside>
 
   <script src="js/sample-data.js"></script>
   <script src="js/api.js"></script>
