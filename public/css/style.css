@@ -337,6 +337,36 @@ h4 { margin: 0; }
   .map-drop { animation: none; }
 }
 
+/* 학교·직장까지 */
+.days-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.days-row select {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.days-row select:focus { outline: none; border-color: var(--accent); }
+.commute-result { margin-top: 4px; }
+.commute-dest { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.commute-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.commute-stat { min-width: 0; padding: 10px; background: var(--bg); border-radius: 10px; }
+.commute-stat-label { display: block; color: var(--muted); font-size: 13px; font-weight: 600; }
+.commute-stat-value { display: block; margin-top: 2px; font-size: 18px; }
+.commute-legs { margin: 10px 0 0; font-size: 14px; }
+.commute-monthly { margin-top: 12px; padding: 12px; background: var(--accent-soft); border-radius: 10px; }
+.commute-monthly-value { display: block; margin-top: 2px; font-size: 24px; }
+.commute-formula { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.commute-note { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.commute-link { display: inline-block; margin-top: 8px; color: var(--accent); font-size: 14px; font-weight: 600; }
+
 /* 후보 저장 */
 .save-bar { margin-top: 28px; }
 .save-bar .btn { width: 100%; }

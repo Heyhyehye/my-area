@@ -232,6 +232,75 @@ app.post('/api/facilities', async (req, res) => {
   }
 });
 
+/* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
+// 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
+const ROUTE_MESSAGES = {
+  EQUAL_POINTS: '집과 같은 위치라서 경로를 찾을 수 없어요.',
+  NO_RESULTS: '대중교통 경로를 찾지 못했어요. 걸어서 갈 만큼 가깝거나, 대중교통으로 가기 어려운 곳일 수 있어요.',
+  STARTNODES_NULL: '집 근처에서 탈 수 있는 대중교통을 찾지 못했어요.',
+  ENDNODES_NULL: '도착지 근처에서 내릴 수 있는 대중교통을 찾지 못했어요.',
+  INVALID_REQUEST: '경로를 찾지 못했어요. 장소를 다시 입력해 주세요.'
+};
+
+function validLatLng(p) {
+  const lat = Number(p?.lat), lng = Number(p?.lng);
+  return (lat >= 33 && lat <= 39 && lng >= 124 && lng <= 132) ? { lat, lng } : null;
+}
+
+// 경로 단계 → 'BUS 7738', '3호선' 같은 짧은 이름 (걷는 단계는 뺀다)
+function legSummary(step) {
+  const p = step.properties || {};
+  if (p.type !== 'BUS' && p.type !== 'SUBWAY') return null;
+  const names = (p.vehicles || []).map(v => v.name).filter(Boolean);
+  return { type: p.type, names };
+}
+
+// 위치·결과는 저장하지 않는다(POST 본문으로 받음)
+app.post('/api/transit-route', async (req, res) => {
+  const from = validLatLng(req.body?.from), to = validLatLng(req.body?.to);
+  if (!from || !to) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  if (!process.env.KAKAO_REST_API_KEY) {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '경로 검색 설정이 아직 없어요.' });
+  }
+
+  try {
+    const url = 'https://dapi.kakao.com/v2/routing/publictraffic?' + new URLSearchParams({
+      start_x: String(from.lng), start_y: String(from.lat),   // x = 경도, y = 위도
+      end_x: String(to.lng), end_y: String(to.lat)
+    });
+    const kres = await fetch(url, {
+      headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!kres.ok) { const err = new Error('KAKAO_ERROR'); err.status = kres.status; throw err; }
+    const body = await kres.json();
+
+    if (body.status !== 'OK' || !Array.isArray(body.routes) || !body.routes.length) {
+      return res.status(404).json({
+        error: 'NO_ROUTE', status: body.status,
+        message: ROUTE_MESSAGES[body.status] || '대중교통 경로를 찾지 못했어요.'
+      });
+    }
+
+    // 여러 경로 중 가장 빨리 가는 것 하나를 코드가 고른다
+    const best = body.routes.reduce((a, b) => (b.properties.totalTime < a.properties.totalTime ? b : a));
+    const bp = best.properties;
+    res.json({
+      total_time_min: Math.round(bp.totalTime / 60),        // 초 → 분
+      transfers: bp.transfers,
+      fare_won: bp.fare && Number.isFinite(bp.fare.value) ? bp.fare.value : null,
+      route_type: bp.type,
+      legs: (best.steps || []).map(legSummary).filter(Boolean),
+      route_count: body.routes.length,
+      landing_url: body.properties?.landingURL || null,
+      source: { name: '카카오 대중교통 경로(실시간)', as_of: `${nowKst()} 조회`, is_sample: false }
+    });
+  } catch (err) {
+    console.error('카카오 대중교통 경로 실패:', err.status || err.name);
+    return res.status(502).json({ error: 'KAKAO_ERROR', message: '경로 검색이 잠시 안 돼요. 잠시 뒤 다시 해 주세요.' });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`동네 미리보기 서버가 켜졌어요: http://localhost:${PORT}`);
 });

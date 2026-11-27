@@ -69,6 +69,22 @@
     });
   }
 
+  // 집 → 학교·직장 대중교통 경로 (카카오, 실시간). 위치는 POST 본문으로 보낸다.
+  // 경로가 없으면 { noRoute: true, message } 를 돌려준다.
+  function getTransitRoute(from, to) {
+    return fetch('/api/transit-route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: { lat: from.lat, lng: from.lng }, to: { lat: to.lat, lng: to.lng } })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (res.status === 404 && body.error === 'NO_ROUTE') return { noRoute: true, message: body.message };
+        if (!res.ok) throw new Error(body.message || '경로를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -95,6 +111,6 @@
   window.Api = {
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
-    getFacilities: getFacilities
+    getFacilities: getFacilities, getTransitRoute: getTransitRoute
   };
 })();

@@ -12,7 +12,10 @@
   // current: 지금 보고 있는 것 { kind: 'area' | 'address', id, name }
   var DEFAULT_AREA_ID = 'sinchon-station';
   // lookupSeq: 버튼을 빨리 여러 번 눌렀을 때 늦게 온 옛 결과로 지도가 움직이지 않게 하는 번호
-  var state = { areas: [], current: null, candidates: [], lookupSeq: 0 };
+  // home: 지금 지도에 표시한 집 위치 { lat, lng } (못 찾았으면 null)
+  // commute: 학교·직장 { dest: 찾은 위치, route: 경로 결과 } — 이 화면 메모리에만 둔다
+  var state = { areas: [], current: null, candidates: [], lookupSeq: 0,
+                home: null, commute: { dest: null, route: null }, commuteSeq: 0 };
 
   var el = {
     form: document.getElementById('address-form'),
@@ -35,7 +38,12 @@
     saveMsg: document.getElementById('save-message'),
     savedWrap: document.getElementById('saved'),
     savedList: document.getElementById('saved-list'),
-    savedCount: document.getElementById('saved-count')
+    savedCount: document.getElementById('saved-count'),
+    commuteForm: document.getElementById('commute-form'),
+    commuteInput: document.getElementById('commute-input'),
+    commuteDays: document.getElementById('commute-days'),
+    commuteMsg: document.getElementById('commute-message'),
+    commuteResult: document.getElementById('commute-result')
   };
 
   function make(tag, className, text) {
@@ -158,7 +166,136 @@
     });
   }
 
+  /* ---------- 학교·직장까지 (카카오 대중교통 경로) ---------- */
+  var WEEKS_PER_MONTH = 4.3;
+
+  function won(n) { return n.toLocaleString('ko-KR') + '원'; }
+
+  // 집 위치가 바뀌면 등록한 학교·직장까지 경로를 다시 찾는다
+  function setHome(loc) {
+    state.home = loc ? { lat: loc.lat, lng: loc.lng } : null;
+    if (state.commute.dest) loadCommuteRoute();
+  }
+
+  // 한 구간에 탈 수 있는 버스가 여럿이면 '버스 472·173 중 하나'
+  function legText(leg) {
+    var names = leg.names.join('·');
+    if (leg.type !== 'BUS') return names;
+    return '버스 ' + names + (leg.names.length > 1 ? ' 중 하나' : '');
+  }
+
+  function commuteStat(label, value) {
+    var box = make('div', 'commute-stat');
+    box.appendChild(make('span', 'commute-stat-label', label));
+    box.appendChild(make('strong', 'commute-stat-value', value));
+    return box;
+  }
+
+  // 한 달 예상 교통비 = 편도 요금 × 2(왕복) × 주 횟수 × 4.3주 (코드가 계산)
+  function renderCommute() {
+    var dest = state.commute.dest, route = state.commute.route;
+    var box = el.commuteResult;
+    box.textContent = '';
+    if (!dest || !route) { box.hidden = true; return; }
+
+    var head = make('div', 'card-head');
+    head.appendChild(make('h4', 'info-title', '도착: ' + (dest.place_name || dest.label)));
+    box.appendChild(head);
+    if (dest.place_name) box.appendChild(make('p', 'commute-dest', dest.label));
+
+    var stats = make('div', 'commute-stats');
+    stats.appendChild(commuteStat('걸리는 시간', '약 ' + route.total_time_min + '분'));
+    stats.appendChild(commuteStat('환승', route.transfers + '회'));
+    stats.appendChild(commuteStat('편도 요금', route.fare_won == null ? NO_DATA : won(route.fare_won)));
+    box.appendChild(stats);
+
+    if (route.legs.length) box.appendChild(make('p', 'commute-legs', route.legs.map(legText).join(' → ')));
+
+    var days = Number(el.commuteDays.value);
+    var monthly = make('div', 'commute-monthly');
+    monthly.appendChild(make('span', 'commute-stat-label', '한 달 예상 교통비'));
+    if (route.fare_won == null) {
+      monthly.appendChild(make('strong', 'commute-monthly-value', NO_DATA));
+    } else {
+      var total = Math.round(route.fare_won * 2 * days * WEEKS_PER_MONTH);
+      monthly.appendChild(make('strong', 'commute-monthly-value', '약 ' + won(total)));
+      monthly.appendChild(make('small', 'commute-formula',
+        '편도 ' + won(route.fare_won) + ' × 2(왕복) × 주 ' + days + '일 × ' + WEEKS_PER_MONTH + '주'));
+    }
+    box.appendChild(monthly);
+
+    box.appendChild(make('p', 'commute-note',
+      '요금은 정가 기준이에요. 정기권이나 할인 요금은 반영하지 않았어요. ' +
+      '경로 ' + route.route_count + '개 중 가장 빨리 가는 경로로 계산했어요.'));
+    if (route.landing_url) {
+      var link = make('a', 'commute-link', '카카오맵에서 경로 자세히 보기');
+      link.href = route.landing_url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      box.appendChild(link);
+    }
+    box.appendChild(make('div', 'source', sourceText(route.source)));
+    box.hidden = false;
+  }
+
+  function loadCommuteRoute() {
+    var seq = ++state.commuteSeq;
+    var dest = state.commute.dest;
+    state.commute.route = null;
+    renderCommute();
+    if (!state.home) {
+      el.commuteMsg.textContent = '집 위치를 먼저 찾아야 경로를 볼 수 있어요.';
+      return Promise.resolve();
+    }
+    el.commuteMsg.textContent = '경로를 찾는 중…';
+    return window.Api.getTransitRoute(state.home, dest).then(function (route) {
+      if (seq !== state.commuteSeq) return;
+      if (route.noRoute) {
+        el.commuteMsg.textContent = route.message;
+        return;
+      }
+      el.commuteMsg.textContent = '';
+      state.commute.route = route;
+      renderCommute();
+    }).catch(function (err) {
+      if (seq !== state.commuteSeq) return;
+      el.commuteMsg.textContent = err.message;
+    });
+  }
+
+  el.commuteForm.addEventListener('submit', function (event) {
+    event.preventDefault();   // 입력한 장소가 주소창(URL)에 남지 않게 한다
+    var query = el.commuteInput.value.trim();
+    if (!query) {
+      el.commuteMsg.textContent = '학교나 직장 이름을 입력해 주세요.';
+      el.commuteInput.focus();
+      return;
+    }
+    var seq = ++state.commuteSeq;
+    var btn = el.commuteForm.querySelector('button[type=submit]');
+    btn.disabled = true;
+    el.commuteMsg.textContent = '장소를 찾는 중…';
+    window.Api.geocode(query).then(function (dest) {
+      if (seq !== state.commuteSeq) return;
+      if (dest.notFound) {
+        el.commuteMsg.textContent = '장소를 찾지 못했어요. 학교·회사 이름이나 도로명 주소로 적어 주세요.';
+        return;
+      }
+      state.commute.dest = dest;
+      return loadCommuteRoute();
+    }).catch(function (err) {
+      if (seq !== state.commuteSeq) return;
+      el.commuteMsg.textContent = err.message;
+    }).then(function () {
+      btn.disabled = false;
+    });
+  });
+
+  // 주 횟수를 바꾸면 다시 부르지 않고 계산만 새로 한다
+  el.commuteDays.addEventListener('change', renderCommute);
+
   function facilitiesNotAvailable() {
+    setHome(null);
     renderFacilityMessage(NO_DATA);
     el.facilityNote.textContent = '위치를 찾지 못해서 편의시설을 찾을 수 없어요.';
     window.MapView.clearPlaces();
@@ -232,6 +369,7 @@
       }
       el.foundLabel.textContent = (loc.is_temporary ? '임시 위치(검색어 ‘' + loc.search_query + '’) · ' : '') + foundText(loc);
       moveMap(loc);
+      setHome(loc);
       return loadFacilities(loc, seq);
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
@@ -269,6 +407,7 @@
         showInfo({ kind: 'address', id: null, name: address }, info);   // 동네 버튼 선택은 풀린다
         el.foundLabel.textContent = foundText(found);
         moveMap(found);
+        setHome(found);
         loadFacilities(found, seq);
         // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
         el.result.focus({ preventScroll: true });

@@ -63,6 +63,25 @@
       <h3>가까운 대중교통</h3>
       <div id="transit" class="info-grid"></div>
 
+      <!-- 학교·직장까지 -->
+      <h3>학교·직장까지</h3>
+      <form id="commute-form" class="commute-form" novalidate>
+        <label for="commute-input" class="form-label">학교나 직장 (이름 또는 주소)</label>
+        <div class="form-row">
+          <input id="commute-input" name="commute" type="text" autocomplete="off"
+                 placeholder="예: 연세대학교" maxlength="100">
+          <button type="submit" class="btn btn-primary">찾기</button>
+        </div>
+        <div class="days-row">
+          <label for="commute-days">일주일에</label>
+          <select id="commute-days"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option><option value="6">6</option><option value="7">7</option></select>
+          <span>일 가요</span>
+        </div>
+        <p class="hint">입력한 장소는 경로를 찾는 데만 쓰고 저장하지 않아요.</p>
+        <p id="commute-message" class="message" role="status" aria-live="polite"></p>
+      </form>
+      <div id="commute-result" class="info-card commute-result" hidden></div>
+
       <!-- 6. 후보로 저장 -->
       <div class="save-bar">
         <button type="button" id="save-btn" class="btn btn-primary">후보로 저장</button>
