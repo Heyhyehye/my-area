@@ -69,11 +69,15 @@
         <div class="kpi kpi-fare" id="kpi-fare"></div>
         <div class="kpi kpi-noise" id="kpi-noise"></div>
       </div>
+    </section>
 
-      <div id="saved" class="saved" hidden>
-        <span class="saved-label">저장한 후보 <span id="saved-count"></span></span>
-        <ul id="saved-list" class="saved-list"></ul>
+    <!-- 저장한 후보: AI 요약 + 내 메모 (이 화면 메모리에만, 새로고침하면 사라짐) -->
+    <section id="saved" class="panel saved-panel" aria-labelledby="saved-title" hidden>
+      <div class="sec-head">
+        <h3 id="saved-title">저장한 후보 <span id="saved-count" class="saved-count"></span></h3>
       </div>
+      <ul id="saved-list" class="cand-list"></ul>
+      <p class="hint">후보와 메모는 이 화면에만 있고 새로고침하면 사라져요. 내 메모는 AI에 보내지 않아요.</p>
     </section>
 
     <!-- 지도 (컴퓨터에서는 왼쪽에 고정) -->

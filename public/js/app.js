@@ -473,6 +473,7 @@
   }
 
   function renderAll() {
+    if (state.current) refreshCurrentSnapshot();   // 저장한 후보의 수치를 최신으로 (화면 메모리)
     renderKpis();
     renderNumbers();
     renderFacilities();
@@ -719,42 +720,153 @@
   });
 
   /* =========================================================
-   * 후보로 저장 (이 화면 메모리에만)
+   * 후보로 저장 (이 화면 메모리에만) + AI 요약 + 내 메모
+   * 후보 = { kind, id, name, snapshot(수치), ai: { status, text, by, reason }, memo }
    * ========================================================= */
+  function candidateKey(c) { return c.kind + ':' + (c.id || c.name); }
+  function currentCandidate() {
+    if (!state.current) return null;
+    var key = candidateKey(state.current);
+    return state.candidates.filter(function (c) { return candidateKey(c) === key; })[0] || null;
+  }
+
+  // 지금 화면의 수치를 AI에 넘길 모양으로 정리한다 (숫자는 이미 코드가 계산한 값)
+  // 사용자가 입력한 주소·학교 이름은 넣지 않는다. 검색한 주소는 법정동 이름으로만 부른다.
+  function buildSnapshot() {
+    var snap = {};
+    var rent = state.rent.status === 'ok' ? state.rent.data : null;
+    var dong = rent ? rent.dong : null;
+    snap.label = state.current.kind === 'area'
+      ? state.current.name + (dong && state.current.name.indexOf(dong) === -1 ? '(' + dong + ')' : '')
+      : '검색한 주소' + (dong ? '(' + dong + ')' : '');
+    if (rent && rent.oneroom.count > 0) {
+      snap.rent_median = rent.oneroom.rent.median;
+      snap.deposit_median = rent.oneroom.deposit.median;
+      snap.rent_count = rent.oneroom.count;
+    }
+    if (state.facilities.status === 'ok') {
+      snap.facilities = {};
+      state.facilities.data.facilities.forEach(function (g) {
+        if (g.places.length) snap.facilities[g.type] = g.places[0].walk_min;
+      });
+    }
+    if (state.transit.status === 'ok') {
+      var sw = state.transit.data.subway.places[0], bus = state.transit.data.bus.places[0];
+      if (sw) snap.subway = { name: sw.name, walk_min: sw.walk_min, distance_m: sw.distance_m };
+      if (bus) snap.bus = { walk_min: bus.walk_min, distance_m: bus.distance_m };
+    }
+    var c = state.commute;
+    if (c.status === 'ok') {
+      snap.commute = { minutes: c.route.total_time_min, transfers: c.route.transfers, days: Number(el.commuteDays.value) };
+      if (c.route.fare_won != null) snap.commute.monthly_won = monthlyFare(c.route);
+    }
+    if (state.noise.status === 'ok' && state.noise.data.status === 'ok') {
+      snap.noise = { day: state.noise.data.day_avg_db, night: state.noise.data.night_avg_db };
+    }
+    return snap;
+  }
+
+  // 지금 보고 있는 동네가 저장한 후보면, 그 후보의 수치를 최신으로
+  function refreshCurrentSnapshot() {
+    var cand = currentCandidate();
+    if (cand) cand.snapshot = buildSnapshot();
+  }
+
   function updateSaveButton() {
-    var saved = !!state.current && state.candidates.indexOf(state.current.name) !== -1;
+    var saved = !!currentCandidate();
     el.saveBtn.textContent = saved ? '✓ 저장됨' : '♡ 후보로 저장';
     el.saveBtn.disabled = saved;
+  }
+
+  // AI 요약 칸 (사용자가 고칠 수 없는 글)
+  function renderAiBox(cand) {
+    var box = cand.aiBox;
+    box.textContent = '';
+    var head = make('div', 'cand-box-head');
+    head.appendChild(make('span', 'badge-ai', '✨ AI가 만든 요약'));
+    var btn = make('button', 'btn btn-soft btn-small', cand.ai.status === 'none' ? '요약 만들기' : '다시 만들기');
+    btn.type = 'button';
+    btn.disabled = cand.ai.status === 'loading';
+    btn.addEventListener('click', function () { makeSummary(cand); });
+    head.appendChild(btn);
+    box.appendChild(head);
+
+    if (cand.ai.status === 'none') box.appendChild(make('p', 'cand-ai-empty', '버튼을 누르면 이 동네 수치로 한두 줄 요약을 만들어요.'));
+    else if (cand.ai.status === 'loading') box.appendChild(make('p', 'cand-ai-empty', '요약을 만드는 중…'));
+    else if (cand.ai.status === 'error') box.appendChild(make('p', 'cand-ai-empty', cand.ai.reason));
+    else {
+      box.appendChild(make('p', 'cand-ai-text', cand.ai.text));
+      if (cand.ai.by === 'code') box.appendChild(make('p', 'cand-ai-note', '기본 문장 · ' + cand.ai.reason));
+    }
+  }
+
+  function makeSummary(cand) {
+    if (cand === currentCandidate()) cand.snapshot = buildSnapshot();
+    var others = state.candidates.filter(function (c) { return c !== cand && c.snapshot; })
+      .map(function (c) { return c.snapshot; });
+    cand.ai = { status: 'loading' };
+    renderAiBox(cand);
+    // 보내는 것은 수치(snapshot)뿐. 내 메모(cand.memo)는 보내지 않는다.
+    window.Api.getSummary(cand.snapshot, others).then(function (res) {
+      cand.ai = { status: 'done', text: res.text, by: res.by, reason: res.reason || '' };
+    }).catch(function (err) {
+      cand.ai = { status: 'error', reason: err.message };
+    }).then(function () {
+      if (state.candidates.indexOf(cand) !== -1) renderAiBox(cand);
+    });
   }
 
   function renderCandidates() {
     el.savedList.textContent = '';
     el.savedCount.textContent = state.candidates.length + '/' + MAX_CANDIDATES;
     el.savedWrap.hidden = state.candidates.length === 0;
-    state.candidates.forEach(function (name, i) {
-      var li = make('li', 'saved-item');
-      li.appendChild(make('span', null, name));
-      var remove = make('button', 'link-btn', '✕');
+    state.candidates.forEach(function (cand) {
+      var li = make('li', 'cand');
+      var head = make('div', 'cand-head');
+      head.appendChild(make('strong', 'cand-name', cand.name));
+      var remove = make('button', 'link-btn', '✕ 빼기');
       remove.type = 'button';
-      remove.setAttribute('aria-label', name + ' 후보에서 빼기');
+      remove.setAttribute('aria-label', cand.name + ' 후보에서 빼기');
       remove.addEventListener('click', function () {
-        state.candidates.splice(i, 1);
+        state.candidates.splice(state.candidates.indexOf(cand), 1);
         el.saveMsg.textContent = '';
         renderCandidates();
         updateSaveButton();
       });
-      li.appendChild(remove);
+      head.appendChild(remove);
+      li.appendChild(head);
+
+      // 위: AI 요약 (버튼으로만 바뀜)
+      cand.aiBox = make('div', 'cand-box cand-ai');
+      li.appendChild(cand.aiBox);
+      renderAiBox(cand);
+
+      // 아래: 내 메모 (자유롭게). AI 요약과 다른 칸이라 덮어쓰지 않는다.
+      var memo = make('label', 'cand-box cand-memo');
+      memo.appendChild(make('span', 'badge-memo', '✏️ 내 메모'));
+      var ta = make('textarea');
+      ta.rows = 2;
+      ta.maxLength = 300;
+      ta.placeholder = '예: 대중교통이 잘 되어 있는데 소음이 심했어요';
+      ta.value = cand.memo;
+      ta.addEventListener('input', function () { cand.memo = ta.value; });
+      memo.appendChild(ta);
+      li.appendChild(memo);
+
       el.savedList.appendChild(li);
     });
   }
 
   el.saveBtn.addEventListener('click', function () {
-    if (!state.current || state.candidates.indexOf(state.current.name) !== -1) return;
+    if (!state.current || currentCandidate()) return;
     if (state.candidates.length >= MAX_CANDIDATES) {
       el.saveMsg.textContent = '후보는 ' + MAX_CANDIDATES + '곳까지 저장할 수 있어요. 하나를 빼고 저장해 주세요.';
       return;
     }
-    state.candidates.push(state.current.name);
+    state.candidates.push({
+      kind: state.current.kind, id: state.current.id, name: state.current.name,
+      snapshot: buildSnapshot(), ai: { status: 'none' }, memo: ''
+    });
     el.saveMsg.textContent = '';
     renderCandidates();
     updateSaveButton();

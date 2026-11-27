@@ -72,7 +72,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   padding: 0 16px 40px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "controls" "summary" "map" "details";
+  grid-template-areas: "controls" "summary" "map" "saved" "details";
   gap: 14px;
 }
 .controls { grid-area: controls; }
@@ -83,8 +83,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 @media (min-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 500px);
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: "map controls" "map summary" "map details";
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "map controls" "map summary" "map saved" "map details";
     align-items: start;
   }
   .map-wrap {                         /* 스크롤해도 왼쪽에 고정 */
@@ -241,19 +241,40 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   vertical-align: middle;
 }
 
-.saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
-.saved-label { color: var(--muted); font-size: 12px; font-weight: 600; }
-.saved-list { display: contents; list-style: none; }
-.saved-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 10px;
-  background: var(--accent-soft);
+.saved-panel { grid-area: saved; }
+.saved-count { color: var(--muted); font-size: 13px; font-weight: 600; }
+.cand-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.cand { padding: 12px; background: var(--bg); border-radius: 16px; }
+.cand-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cand-name { font-size: 15px; }
+.cand-box { display: block; margin-top: 8px; padding: 10px 12px; background: var(--surface); border-radius: 12px; }
+.cand-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.badge-ai, .badge-memo {
+  display: inline-block;
+  padding: 1px 8px;
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
 }
+.badge-ai { background: var(--tint-rent); color: var(--accent); }
+.badge-memo { background: var(--tint-fare); color: #8a4b12; }
+.cand-ai-text { margin: 6px 0 0; font-size: 14px; line-height: 1.55; user-select: text; }
+.cand-ai-empty { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.cand-ai-note { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+.cand-memo textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.cand-memo textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 
 /* ---------- 지도 ---------- */
 .map-box {

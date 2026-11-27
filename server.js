@@ -682,6 +682,151 @@ app.post('/api/noise', async (req, res) => {
   }
 });
 
+/* ---------- AI 동네 요약 (OpenAI) ---------- */
+// - 숫자는 코드가 계산한 값만 넘기고, AI 답에 나온 숫자는 코드가 넘긴 값과 대조한다(CLAUDE.md).
+// - 사용자가 쓴 메모·주소·학교 이름은 받지도, 보내지도, 로그에 남기지도 않는다.
+//   화면이 보낸 값 중 아래에서 정한 수치 항목만 골라 쓰고 나머지는 버린다.
+// 공식 문서: OpenAI API reference — POST https://api.openai.com/v1/chat/completions
+//   요청: model, messages[{ role: 'developer' | 'user', content }] / 응답: choices[0].message.content
+const fsSync = require('fs');
+const SUMMARY_PROMPT = fsSync.readFileSync(path.join(__dirname, 'prompts', 'neighborhood-summary.md'), 'utf8');
+const BANNED_WORDS = /위험|안전|치안|범죄|우범|무섭|위협/;
+const FACILITY_KO = { mart: '마트', convenience: '편의점', daiso: '다이소', oliveyoung: '올리브영',
+                      studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소' };
+
+function cleanNum(v) { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e8 ? Math.round(n * 10) / 10 : undefined; }
+function cleanStr(v, max) { return typeof v === 'string' ? v.replace(/[\r\n\t]/g, ' ').trim().slice(0, max) : undefined; }
+function pruned(obj) {
+  // 값이 없는 항목은 지운다 (입력에 없는 항목 = 자료 없음)
+  for (const k of Object.keys(obj)) {
+    const v = obj[k];
+    if (v === undefined || v === null) delete obj[k];
+    else if (typeof v === 'object' && !Array.isArray(v)) { pruned(v); if (!Object.keys(v).length) delete obj[k]; }
+  }
+  return obj;
+}
+
+// 화면이 보낸 수치 → AI에 넘길 한국어 항목 (정한 항목만)
+function toFacts(snap) {
+  if (!snap || typeof snap !== 'object') return null;
+  const f = {
+    '동네': cleanStr(snap.label, 20),
+    '원룸 월세 중간값(만 원)': cleanNum(snap.rent_median),
+    '원룸 보증금 중간값(만 원)': cleanNum(snap.deposit_median),
+    '원룸 계약 건수': cleanNum(snap.rent_count),
+    '가까운 편의시설 도보(분)': {},
+    '가까운 지하철역': { '이름': cleanStr(snap.subway?.name, 20), '도보(분)': cleanNum(snap.subway?.walk_min), '직선거리(m)': cleanNum(snap.subway?.distance_m) },
+    '가까운 버스정류장': { '도보(분)': cleanNum(snap.bus?.walk_min), '직선거리(m)': cleanNum(snap.bus?.distance_m) },
+    '학교·직장까지': { '대중교통(분)': cleanNum(snap.commute?.minutes), '환승(회)': cleanNum(snap.commute?.transfers),
+                       '한 달 교통비(원)': cleanNum(snap.commute?.monthly_won), '주 횟수(일)': cleanNum(snap.commute?.days) },
+    '소음(dB)': { '낮 평균': cleanNum(snap.noise?.day), '밤 평균(22~24시)': cleanNum(snap.noise?.night) }
+  };
+  for (const [type, ko] of Object.entries(FACILITY_KO)) f['가까운 편의시설 도보(분)'][ko] = cleanNum(snap.facilities?.[type]);
+  return pruned(f);
+}
+
+// 넘긴 자료에서 허용할 숫자를 모은다.
+//  - plain: 단위 없이 쓴 숫자 (항목 이름·이름 안의 숫자 포함)
+//  - withUnit: '60만', '1분', '58dB', '64500원' 처럼 단위가 붙은 숫자 — 항목 단위와 같아야 한다
+//    (그래서 '2만 원 싸요'처럼 AI가 계산한 차이는 '2'가 다른 곳에 있어도 걸러진다)
+const UNIT_OF_KEY = [[/\(만 원\)/, '만'], [/\(분\)/, '분'], [/\(m\)/, 'm'], [/\(원\)/, '원'], [/\(회\)/, '회'], [/\(일\)/, '일'], [/건수/, '건']];
+const OUT_UNITS = '만|분|dB|km|m|원|회|일|호선|시|건|%|층';
+function allowedNumbers(value, unit = null, acc = { plain: new Set(), withUnit: new Set() }) {
+  const addText = str => {
+    const t = String(str);
+    (t.match(/\d+(?:\.\d+)?/g) || []).forEach(n => acc.plain.add(String(Number(n))));
+    for (const m of t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${OUT_UNITS})`, 'g'))) acc.withUnit.add(String(Number(m[1])) + m[2]);
+  };
+  if (Array.isArray(value)) value.forEach(v => allowedNumbers(v, unit, acc));
+  else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      addText(k);
+      const u = (UNIT_OF_KEY.find(([re]) => re.test(k)) || [])[1] || (k.startsWith('소음') ? 'dB' : unit);
+      allowedNumbers(v, u, acc);
+    }
+  } else if (value !== undefined && value !== null) {
+    addText(value);
+    if (typeof value === 'number' && unit) acc.withUnit.add(String(value) + unit);
+  }
+  return acc;
+}
+
+function checkSummary(text, allowed, hasOthers) {
+  if (!text) return '빈 답';
+  if (text.length > 200) return '너무 긺';
+  if (BANNED_WORDS.test(text)) return '단정 표현';
+  if (!hasOthers && /후보/.test(text)) return '비교할 후보가 없는데 비교함';
+  const t = text.replace(/(\d),(?=\d{3})/g, '$1');                 // 64,500 → 64500
+  for (const m of t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(${OUT_UNITS})?`, 'g'))) {
+    const n = String(Number(m[1]));
+    if (m[2] ? !allowed.withUnit.has(n + m[2]) : !allowed.plain.has(n)) return '넘기지 않은 숫자';
+  }
+  return null;
+}
+
+// AI가 두 번 다 실패했을 때 코드가 만드는 기본 문장
+function fallbackSummary(f) {
+  const parts = [];
+  if (f['원룸 월세 중간값(만 원)'] != null) parts.push(`원룸 월세 중간값 ${f['원룸 월세 중간값(만 원)']}만 원`);
+  if (f['가까운 지하철역']?.['도보(분)'] != null) parts.push(`지하철 ${f['가까운 지하철역']['도보(분)']}분`);
+  if (f['가까운 버스정류장']?.['도보(분)'] != null) parts.push(`버스 ${f['가까운 버스정류장']['도보(분)']}분`);
+  if (f['학교·직장까지']?.['대중교통(분)'] != null) parts.push(`학교·직장 ${f['학교·직장까지']['대중교통(분)']}분`);
+  if (f['학교·직장까지']?.['한 달 교통비(원)'] != null) parts.push(`한 달 교통비 약 ${f['학교·직장까지']['한 달 교통비(원)'].toLocaleString('ko-KR')}원`);
+  if (f['소음(dB)']?.['밤 평균(22~24시)'] != null) parts.push(`밤 소음 ${f['소음(dB)']['밤 평균(22~24시)']}dB`);
+  return parts.length ? parts.join(' · ') : '아직 정리할 수치가 없어요.';
+}
+
+async function askOpenAI(input) {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL,
+      messages: [
+        { role: 'developer', content: SUMMARY_PROMPT },
+        { role: 'user', content: JSON.stringify(input) }
+      ]
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) { const err = new Error('OPENAI_ERROR'); err.status = res.status; err.code = body?.error?.code; throw err; }
+  return (body?.choices?.[0]?.message?.content || '').replace(/\s+/g, ' ').trim();
+}
+
+app.post('/api/summary', async (req, res) => {
+  const target = toFacts(req.body?.target);
+  if (!target || Object.keys(target).length <= 1) {
+    return res.status(400).json({ error: 'NO_FACTS', message: '요약할 수치가 아직 없어요. 정보가 다 뜬 뒤에 눌러 주세요.' });
+  }
+  const others = (Array.isArray(req.body?.others) ? req.body.others : []).slice(0, 2).map(toFacts).filter(Boolean);
+  const input = { '이 후보': target, '다른 저장 후보': others };
+  const allowed = allowedNumbers(input);
+  const fallback = fallbackSummary(target);
+
+  if (!process.env.OPENAI_API_KEY || !process.env.OPENAI_MODEL) {
+    return res.json({ text: fallback, by: 'code', reason: 'AI 설정이 없어 기본 문장으로 보여 줘요.' });
+  }
+  // 한 번 만들고, 검사에 걸리면 한 번 더. 또 걸리면 코드가 만든 기본 문장.
+  const problems = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const text = await askOpenAI(input);
+      const problem = checkSummary(text, allowed, others.length > 0);
+      if (!problem) return res.json({ text, by: 'ai', attempts: attempt });
+      problems.push(problem);
+    } catch (err) {
+      console.error('AI 요약 실패:', err.status || err.name, err.code || '');   // 입력 내용은 남기지 않는다
+      problems.push('AI 호출 실패');
+    }
+  }
+  console.error('AI 요약 검사 통과 못 함:', problems.join(', '));
+  const reason = problems.every(p => p === 'AI 호출 실패')
+    ? 'AI 요약을 만들지 못해 기본 문장으로 보여 줘요.'
+    : 'AI 요약이 검사를 통과하지 못해 기본 문장으로 보여 줘요.';
+  return res.json({ text: fallback, by: 'code', reason });
+});
+
 /* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
 // 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
 const ROUTE_MESSAGES = {

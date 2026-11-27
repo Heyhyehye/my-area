@@ -127,6 +127,20 @@
     });
   }
 
+  // 후보 수치 → AI 한두 줄 요약. 수치만 보낸다(내 메모·입력한 주소는 보내지 않음).
+  function getSummary(target, others) {
+    return fetch('/api/summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: target, others: others })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || 'AI 요약을 만들지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -155,6 +169,6 @@
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,
     getTransitNearby: getTransitNearby, getRent: getRent,
-    getNoise: getNoise
+    getNoise: getNoise, getSummary: getSummary
   };
 })();
