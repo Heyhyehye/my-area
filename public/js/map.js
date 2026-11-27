@@ -29,11 +29,12 @@
     printcafe: 'icons/printcafe.png',
     laundry: 'icons/laundry.png',
     bus: 'icons/bus.png',
-    subway: 'icons/subway.png'
+    subway: 'icons/subway.png',
+    bar: 'icons/beer.png'
   };
   var HOME_ICON = 'icons/home.png';
   // 아이콘 파일이 없는 종류에 사용할 텍스트 대체 표시
-  var TEXT_ICONS = { bus: '버스', subway: '지하철', bar: '🍺' };
+  var TEXT_ICONS = { bus: '버스', subway: '지하철', bar: '술집' };
 
   // 지도 위 종류 버튼은 세 개만: 전체 · 생활 · 교통
   // 세부 종류(마트, 편의점 …)는 생활 편의 상세 화면에서 고른다 (setFilter('mart') 처럼).

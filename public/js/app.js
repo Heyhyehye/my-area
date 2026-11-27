@@ -174,7 +174,12 @@
     else if (n.data.status !== 'ok') card(c.noise, '🌙', '밤 소음', '측정값 없음', noiseNoneText(n.data));
     else card(c.noise, '🌙', '밤 소음', dbText(n.data.night_avg_db) + 'dB', '센서 ' + distText(n.data.sensor.distance_m) + ' · 22~24시 평균');
     var nightText = nightCountText();
-    if (nightText) c.noise.appendChild(make('span', 'card-extra', '🍺 300m 안 술집 ' + nightText));
+    if (nightText) {
+      var nightExtra = make('span', 'card-extra');
+      nightExtra.appendChild(iconBubble('bar', 'night-inline-icon'));
+      nightExtra.appendChild(document.createTextNode(' 300m 안 술집 ' + nightText));
+      c.noise.appendChild(nightExtra);
+    }
 
     // 저장한 후보
     var count = state.candidates.length;
@@ -293,7 +298,10 @@
 
   function renderNightBox() {
     var m = make('div', 'rent-detail noise-box night-box');
-    m.appendChild(make('span', 'kpi-label', '🍺 밤에 붐비는 곳 · 집에서 300m 안 술집'));
+    var label = make('span', 'kpi-label');
+    label.appendChild(iconBubble('bar', 'night-inline-icon'));
+    label.appendChild(document.createTextNode(' 밤에 붐비는 곳 · 집에서 300m 안 술집'));
+    m.appendChild(label);
     var g = state.night;
     if (g.status === 'loading') m.appendChild(make('p', 'rent-meta', '찾는 중…'));
     else if (g.status === 'error') { m.appendChild(make('strong', 'kpi-value', NO_DATA)); m.appendChild(make('p', 'rent-meta', g.message)); }
