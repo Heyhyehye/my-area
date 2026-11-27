@@ -232,6 +232,85 @@ app.post('/api/facilities', async (req, res) => {
   }
 });
 
+/* ---------- 가까운 대중교통 (지하철역: 카카오 / 버스정류장: 국토교통부 TAGO) ---------- */
+const TRANSIT_PER_TYPE = 2;
+const SUBWAY_SEARCH = { type: 'subway', label: '지하철역', query: '지하철역', extra: { category_group_code: 'SW8' } };
+// 공식 문서: data.go.kr/data/15098534 — 국토교통부_(TAGO)_버스정류소정보, 좌표기반근접정류소 목록조회(반경 500m)
+const TAGO_NEAR_STOPS = 'https://apis.data.go.kr/1613000/BusSttnInfoInqireService/getCrdntPrxmtSttnList';
+const TAGO_RADIUS_M = 500;
+
+function toPlace(name, lat, lng, fromLat, fromLng) {
+  const m = distanceM(fromLat, fromLng, lat, lng);
+  return { name, lat, lng, distance_m: Math.round(m), walk_min: Math.max(1, Math.ceil(m / WALK_M_PER_MIN)) };
+}
+
+async function findBusStops(lat, lng) {
+  if (!process.env.DATA_GO_KR_API_KEY) {
+    const err = new Error('CONFIG_MISSING'); err.userMessage = '버스정류장 설정이 아직 없어요.'; throw err;
+  }
+  const url = TAGO_NEAR_STOPS + '?' + new URLSearchParams({
+    serviceKey: process.env.DATA_GO_KR_API_KEY,   // Decoding 키 → URLSearchParams가 인코딩
+    pageNo: '1', numOfRows: '100', _type: 'json',
+    gpsLati: String(lat), gpsLong: String(lng)
+  });
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const text = await res.text();
+  let body = null;
+  try { body = JSON.parse(text); } catch (e) { /* XML 오류 응답 등 */ }
+
+  const header = body?.response?.header;
+  if (!res.ok || !header || header.resultCode !== '00') {
+    // 키가 이 서비스에 등록되지 않았거나(30) 권한이 없을 때 등. 키나 주소는 로그에 남기지 않는다.
+    const code = body?.OpenAPI_ServiceResponse?.cmmMsgHeader?.returnReasonCode || header?.resultCode || res.status;
+    const err = new Error('TAGO_ERROR'); err.code = String(code);
+    err.userMessage = (code === '30' || code === '20')
+      ? '버스정류장 자료를 쓸 수 있는 권한이 아직 없어요(공공데이터포털 활용신청 필요).'
+      : '버스정류장 자료를 불러오지 못했어요.';
+    throw err;
+  }
+
+  let items = body.response.body?.items?.item || [];
+  if (!Array.isArray(items)) items = [items];     // 결과가 1개면 배열이 아니라 객체로 온다
+  return items
+    .map(it => toPlace(it.nodenm, Number(it.gpslati), Number(it.gpslong), lat, lng))
+    .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+    .sort((a, b) => a.distance_m - b.distance_m)
+    .slice(0, TRANSIT_PER_TYPE);
+}
+
+// 위치 → 가까운 지하철역 2곳, 버스정류장 2곳. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
+// 한쪽이 실패해도 다른 쪽은 보여 줄 수 있게 따로 처리한다.
+app.post('/api/transit-nearby', async (req, res) => {
+  const from = validLatLng(req.body);
+  if (!from) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  const asOf = `${nowKst()} 조회`;
+
+  const [subway, bus] = await Promise.allSettled([
+    process.env.KAKAO_REST_API_KEY ? findFacility(SUBWAY_SEARCH, from.lat, from.lng)
+                                   : Promise.reject(Object.assign(new Error('CONFIG_MISSING'), { userMessage: '지하철역 검색 설정이 아직 없어요.' })),
+    findBusStops(from.lat, from.lng)
+  ]);
+  if (subway.status === 'rejected') console.error('지하철역 검색 실패:', subway.reason.status || subway.reason.message);
+  if (bus.status === 'rejected') console.error('버스정류장 조회 실패:', bus.reason.code || bus.reason.name);
+
+  res.json({
+    walk_speed_kmh: 4,
+    distance_basis: '직선거리',
+    subway: {
+      radius_m: FACILITY_RADIUS_M,
+      places: subway.status === 'fulfilled' ? subway.value : [],
+      error: subway.status === 'rejected' ? (subway.reason.userMessage || '지하철역을 불러오지 못했어요.') : null,
+      source: { name: '카카오 장소 검색(실시간) · 지하철역 분류', as_of: asOf, is_sample: false }
+    },
+    bus: {
+      radius_m: TAGO_RADIUS_M,
+      places: bus.status === 'fulfilled' ? bus.value : [],
+      error: bus.status === 'rejected' ? (bus.reason.userMessage || '버스정류장 자료를 불러오지 못했어요.') : null,
+      source: { name: '국토교통부 TAGO 버스정류소정보(공공데이터포털, 실시간 조회)', as_of: asOf, is_sample: false }
+    }
+  });
+});
+
 /* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
 // 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
 const ROUTE_MESSAGES = {

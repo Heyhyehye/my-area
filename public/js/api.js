@@ -85,6 +85,20 @@
     });
   }
 
+  // 위치 → 가까운 지하철역(카카오)·버스정류장(국토교통부 TAGO). 위치는 POST 본문으로 보낸다.
+  function getTransitNearby(lat, lng) {
+    return fetch('/api/transit-nearby', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: lat, lng: lng })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '대중교통 정보를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -111,6 +125,7 @@
   window.Api = {
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
-    getFacilities: getFacilities, getTransitRoute: getTransitRoute
+    getFacilities: getFacilities, getTransitRoute: getTransitRoute,
+    getTransitNearby: getTransitNearby
   };
 })();

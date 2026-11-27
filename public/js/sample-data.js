@@ -11,29 +11,11 @@
 (function () {
   var SAMPLE_SOURCE = { name: '예시 데이터', as_of: null, is_sample: true };
 
-  function place(name, walkMin) {
-    return { name: name, walk_min: walkMin, is_sample: true };
-  }
-
-  // 종류 하나의 장소 목록. 도보 시간에 shift 만큼 더해 동네마다 다르게 보이게 한다.
-  // 일부러 순서를 섞어 둔다. '가장 가까운 2곳'은 화면 코드가 도보 시간으로 정렬해서 고른다.
-  function places(prefix, minutes, shift) {
-    return minutes.map(function (m, i) {
-      return place(prefix + ' ' + 'ABCD'.charAt(i), Math.max(1, m + shift));
-    });
-  }
-
-  // v: { shift, rent, noise, slope }
-  // 편의시설은 이제 실제 데이터(카카오 장소 검색)라서 여기에 없다.
+  // v: { rent, noise, slope }
+  // 편의시설·대중교통은 이제 실제 데이터라서 여기에 없다. 숫자 카드만 예시.
   function buildInfo(v) {
     return {
       is_sample: true,
-      transit: {
-        source: SAMPLE_SOURCE,
-        is_sample: true,
-        bus: places('예시 버스정류장', [3, 2, 6, 9], v.shift),
-        subway: places('예시 지하철역', [8, 15], v.shift)
-      },
       stats: [
         { key: 'rent',  label: '평균 월세', value: v.rent,  unit: '만 원', basis: '집 주변 500m 안 월세 계약 · 보증금 제외',
           source: SAMPLE_SOURCE, is_sample: true },
@@ -50,14 +32,14 @@
 
     // 동네별 정보 (예시)
     area_info: {
-      'sinchon-station': buildInfo({ shift: 0,  rent: 62, noise: 56, slope: 2 }),
-      'yeonhui':         buildInfo({ shift: 3,  rent: 55, noise: 45, slope: 7 }),
-      'north-gate':      buildInfo({ shift: 2,  rent: 50, noise: 47, slope: 9 }),
-      'yeonnam-donggyo': buildInfo({ shift: 1,  rent: 60, noise: 53, slope: 3 }),
-      'ewha':            buildInfo({ shift: -1, rent: 57, noise: 51, slope: 5 })
+      'sinchon-station': buildInfo({ rent: 62, noise: 56, slope: 2 }),
+      'yeonhui':         buildInfo({ rent: 55, noise: 45, slope: 7 }),
+      'north-gate':      buildInfo({ rent: 50, noise: 47, slope: 9 }),
+      'yeonnam-donggyo': buildInfo({ rent: 60, noise: 53, slope: 3 }),
+      'ewha':            buildInfo({ rent: 57, noise: 51, slope: 5 })
     },
 
     // 주소로 검색했을 때의 정보. 예시라서 어떤 주소를 넣어도 같은 값이 나온다.
-    address_info: buildInfo({ shift: 1, rent: 58, noise: 52, slope: 4 })
+    address_info: buildInfo({ rent: 58, noise: 52, slope: 4 })
   };
 })();

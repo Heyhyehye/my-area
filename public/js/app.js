@@ -1,8 +1,7 @@
 /* 첫 화면: 동네 버튼 또는 주소 검색 → 동네 정보 보기 → 후보로 저장 */
 (function () {
   var NEAREST_FACILITY = 2;   // 편의시설 종류마다 보여 줄 개수
-  var NEAREST_BUS = 3;
-  var NEAREST_SUBWAY = 2;
+  var NEAREST_TRANSIT = 2;    // 버스정류장·지하철역 각각 보여 줄 개수
   var MAX_CANDIDATES = 3;
   var NO_DATA = '자료 없음';
   var NOT_FOUND_MSG = '주소를 찾지 못했어요. 도로명이나 건물 이름으로 적어 주세요';
@@ -31,6 +30,7 @@
     mapStatus: document.getElementById('map-status'),
     foundLabel: document.getElementById('found-label'),
     facilityNote: document.getElementById('facility-note'),
+    transitNote: document.getElementById('transit-note'),
     stats: document.getElementById('stats'),
     facilities: document.getElementById('facilities'),
     transit: document.getElementById('transit'),
@@ -158,7 +158,7 @@
       el.facilityNote.textContent = '도보 시간은 ' + data.distance_basis + ' 기준이에요. 걷는 속도 시속 ' +
         data.walk_speed_kmh + 'km로 계산한 대략의 시간이라 실제 길로 걸으면 더 걸릴 수 있어요. ' +
         '반경 ' + (data.radius_m / 1000) + 'km 안에서 찾았어요.';
-      window.MapView.showPlaces(data.facilities).catch(function () {});
+      window.MapView.showPlaces('facilities', data.facilities).catch(function () {});
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
       renderFacilityMessage(NO_DATA);
@@ -298,14 +298,53 @@
     setHome(null);
     renderFacilityMessage(NO_DATA);
     el.facilityNote.textContent = '위치를 찾지 못해서 편의시설을 찾을 수 없어요.';
+    renderTransitMessage(NO_DATA);
+    el.transitNote.textContent = '위치를 찾지 못해서 대중교통을 찾을 수 없어요.';
     window.MapView.clearPlaces();
   }
 
-  /* ---------- 교통 ---------- */
-  function renderTransit(transit) {
+  /* ---------- 가까운 대중교통 (지하철역: 카카오 / 버스정류장: 국토교통부 TAGO) ---------- */
+  function transitCard(title, part, radiusText) {
+    var card = placeCard(title, part.places, NEAREST_TRANSIT, part.source, false);
+    var list = card.querySelector('.place-list');
+    // 못 불러온 이유나 찾은 범위를 카드 안에 작게 적는다
+    var note = part.error ? part.error : (part.places.length ? null : radiusText + ' 안에서 찾지 못했어요.');
+    if (note) list.insertAdjacentElement('afterend', make('p', 'card-note', note));
+    return card;
+  }
+
+  function renderTransitMessage(text) {
     el.transit.textContent = '';
-    el.transit.appendChild(placeCard('버스정류장', transit.bus, NEAREST_BUS, transit.source, transit.is_sample));
-    el.transit.appendChild(placeCard('지하철역', transit.subway, NEAREST_SUBWAY, transit.source, transit.is_sample));
+    ['버스정류장', '지하철역'].forEach(function (label) {
+      var card = make('div', 'info-card');
+      var head = make('div', 'card-head');
+      head.appendChild(make('h4', 'info-title', label));
+      card.appendChild(head);
+      var ul = make('ul', 'place-list');
+      ul.appendChild(make('li', 'no-data', text));
+      card.appendChild(ul);
+      el.transit.appendChild(card);
+    });
+  }
+
+  function loadTransit(loc, seq) {
+    renderTransitMessage('찾는 중…');
+    el.transitNote.textContent = '';
+    return window.Api.getTransitNearby(loc.lat, loc.lng).then(function (data) {
+      if (seq !== state.lookupSeq) return;
+      el.transit.textContent = '';
+      el.transit.appendChild(transitCard('버스정류장', data.bus, '반경 ' + data.bus.radius_m + 'm'));
+      el.transit.appendChild(transitCard('지하철역', data.subway, '반경 ' + (data.subway.radius_m / 1000) + 'km'));
+      el.transitNote.textContent = '도보 시간은 ' + data.distance_basis + ' 기준이에요(시속 ' + data.walk_speed_kmh + 'km로 계산).';
+      window.MapView.showPlaces('transit', [
+        { type: 'bus', label: '버스정류장', places: data.bus.places },
+        { type: 'subway', label: '지하철역', places: data.subway.places }
+      ]).catch(function () {});
+    }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
+      renderTransitMessage(NO_DATA);
+      el.transitNote.textContent = err.message;
+    });
   }
 
   /* ---------- 정보 보여 주기 ---------- */
@@ -315,10 +354,10 @@
     el.resultKicker.textContent = isArea ? '선택한 동네' : '검색한 주소';
     el.resultName.textContent = current.name;
     el.mapName.textContent = current.name;
-    el.sampleNote.textContent = '편의시설은 실제 데이터예요. 숫자 카드와 대중교통은 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
+    el.sampleNote.textContent = '편의시설·대중교통은 실제 데이터예요. 숫자 카드는 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
     renderStats(info.stats);
     renderFacilityMessage('찾는 중…');
-    renderTransit(info.transit);
+    renderTransitMessage('찾는 중…');
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();
@@ -370,6 +409,7 @@
       el.foundLabel.textContent = (loc.is_temporary ? '임시 위치(검색어 ‘' + loc.search_query + '’) · ' : '') + foundText(loc);
       moveMap(loc);
       setHome(loc);
+      loadTransit(loc, seq);
       return loadFacilities(loc, seq);
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
@@ -409,6 +449,7 @@
         moveMap(found);
         setHome(found);
         loadFacilities(found, seq);
+        loadTransit(found, seq);
         // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
         el.result.focus({ preventScroll: true });
         el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });

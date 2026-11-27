@@ -19,11 +19,13 @@
     laundry: 'icons/laundry.png'
   };
   var HOME_ICON = 'icons/home.png';
+  // 아이콘 파일이 아직 없는 종류: 흰 원 받침에 글자로 임시 표시
+  var TEXT_ICONS = { bus: '버스', subway: '지하철' };
 
   var map = null;
   var center = null;         // 지금 표시한 위치
   var homeOverlay = null;    // 집 위치 아이콘
-  var placeOverlays = [];    // 편의시설 아이콘들
+  var layers = {};           // 이름별 아이콘 묶음 { facilities: { overlays, positions }, transit: ... }
   var popup = null;          // 누르면 나오는 설명 말풍선 (하나만 씀)
   var openPin = null;        // 지금 말풍선이 열린 아이콘
   var ready = null;          // SDK 불러오기 Promise (한 번만)
@@ -115,10 +117,27 @@
     openPin = null;
   }
 
+  function clearLayer(name) {
+    var layer = layers[name];
+    if (!layer) return;
+    layer.overlays.forEach(function (o) { o.setMap(null); });
+    delete layers[name];
+  }
+
   function clearPlaces() {
     closePopup();
-    placeOverlays.forEach(function (o) { o.setMap(null); });
-    placeOverlays = [];
+    Object.keys(layers).forEach(clearLayer);
+  }
+
+  // 집 위치와 모든 묶음의 장소가 화면에 다 들어오게 맞춘다
+  function fitAll() {
+    var bounds = new kakao.maps.LatLngBounds();
+    var count = 0;
+    if (center) bounds.extend(center);
+    Object.keys(layers).forEach(function (name) {
+      layers[name].positions.forEach(function (p) { bounds.extend(p); count++; });
+    });
+    if (count) map.setBounds(bounds, 48, 32, 48, 32);
   }
 
   // 편의시설 아이콘 하나: 흰 원 받침 + 3D 아이콘 + '도보 N분'
@@ -129,19 +148,22 @@
     pin.setAttribute('aria-label', label + ' ' + place.name + ', 약 ' + place.walk_min + '분');
     pin.setAttribute('aria-expanded', 'false');
     var circle = el('span', 'map-icon');
-    circle.appendChild(iconImg(ICONS[type]));
+    if (ICONS[type]) circle.appendChild(iconImg(ICONS[type]));
+    else circle.appendChild(el('span', 'map-icon-text', TEXT_ICONS[type] || label));
     pin.appendChild(circle);
     pin.appendChild(el('span', 'map-pin-label', '도보 ' + place.walk_min + '분'));
     return pin;
   }
 
-  // 편의시설을 지도에 아이콘으로 표시하고, 위치와 장소들이 모두 보이게 맞춘다
-  function showPlaces(groups) {
+  // 장소 묶음(편의시설, 대중교통 등)을 지도에 아이콘으로 표시하고, 모두 보이게 맞춘다.
+  // 같은 이름의 묶음은 새로 바꾸고, 다른 묶음은 그대로 둔다.
+  function showPlaces(layerName, groups) {
     return loadSdk().then(function () {
       if (!map) return;
-      clearPlaces();
-      var bounds = new kakao.maps.LatLngBounds();
-      if (center) bounds.extend(center);
+      closePopup();
+      clearLayer(layerName);
+      var layer = { overlays: [], positions: [] };
+      layers[layerName] = layer;
 
       // 가까운 곳부터 차례로 떨어지게 한 줄로 모은다
       var items = [];
@@ -157,13 +179,13 @@
           event.stopPropagation();
           openPopup(pin, item.place, position);
         });
-        placeOverlays.push(new kakao.maps.CustomOverlay({
+        layer.overlays.push(new kakao.maps.CustomOverlay({
           map: map, position: position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: true
         }));
-        bounds.extend(position);
+        layer.positions.push(position);
       });
 
-      if (items.length) map.setBounds(bounds, 48, 32, 48, 32);
+      fitAll();
     });
   }
 

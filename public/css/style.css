@@ -247,6 +247,7 @@ h4 { margin: 0; }
 .place-detail { color: var(--muted); font-size: 13px; }
 .facility-note { margin: -4px 0 12px; color: var(--muted); font-size: 14px; }
 .facility-note:empty { display: none; }
+.card-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 
 /* 지도 위 아이콘 (집·편의시설) */
 .map-pin {
@@ -271,6 +272,7 @@ h4 { margin: 0; }
   box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
 }
 .map-icon img { width: 30px; height: 30px; pointer-events: none; }
+.map-icon-text { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: -0.03em; }  /* 아이콘이 아직 없는 종류 */
 /* 집 아이콘은 눌림을 통과시켜 아래 편의시설 아이콘을 누를 수 있게 한다.
    카카오가 오버레이를 감싸는 상자까지 통과시켜야 해서 :has()로 그 상자를 고른다. */
 .map-home,
