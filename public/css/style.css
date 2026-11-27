@@ -878,23 +878,20 @@ body {                                   /* 바탕화면 점 무늬 */
   box-shadow: 0 4px 0 var(--ink);
   overflow: hidden;
 }
-.win-bar {                               /* 제목 막대: 줄무늬 + 동그라미 3개 + 제목 */
+.win-bar {                               /* 제목 막대: 동그라미 3개 + 제목 (줄무늬 없이 깔끔하게) */
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 34px;
   padding: 4px 12px;
   border-bottom: 2px solid var(--ink);
-  background:
-    repeating-linear-gradient(to bottom, rgba(42, 42, 40, .28) 0 1.5px, transparent 1.5px 4.5px) center / 100% 15px no-repeat,
-    var(--surface);
+  background: var(--accent-soft);
 }
-.win-dots { display: inline-flex; gap: 5px; padding-right: 6px; background: var(--surface); flex: none; }
+.win-dots { display: inline-flex; gap: 5px; padding-right: 6px; flex: none; }
 .win-dots i { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; background: var(--surface); }
 .win-dots i:first-child { background: var(--ink); }
 .win-title {
-  padding: 0 10px;
-  background: var(--surface);
+  padding: 0 4px;
   font-size: 13.5px;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -959,4 +956,53 @@ body {                                   /* 바탕화면 점 무늬 */
 .detail-grab { display: none; }
 @media (max-width: 959px) {
   .detail { border-radius: 18px 18px 0 0; }
+}
+
+/* 맨 위 메뉴 막대: 옛 컴퓨터 바탕화면처럼 화면 맨 위에 붙어 있다 */
+.menubar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 2.5px solid var(--ink);
+  font-size: 13.5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.menubar::-webkit-scrollbar { display: none; }
+.menubar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.menubar-brand img { width: 20px; height: 20px; }
+.menubar-item {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menubar-item:hover, .menubar-item:focus-visible { background: var(--ink); color: var(--surface); outline: none; }
+.menubar-clock {
+  margin-left: auto;
+  padding-left: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .menubar-clock { display: none; }
 }

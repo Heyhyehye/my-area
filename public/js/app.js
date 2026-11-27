@@ -874,7 +874,7 @@
     state.current = current;
     state.info = info;
     state.lifeType = null;
-    el.mapTitle.textContent = '지도 — ' + current.name;   // 지도 창 제목에 지금 보는 동네
+    el.mapTitle.textContent = '지도 > ' + current.name;   // 지도 창 제목에 지금 보는 동네
     renderAreaButtons();
     el.saveMsg.textContent = '';
     updateSaveButton();
@@ -959,6 +959,28 @@
       submitBtn.disabled = false;
     });
   });
+
+  /* ---------- 맨 위 메뉴 막대: 동네 찾기 · 지도 · 내 후보, 오른쪽 시계 ---------- */
+  document.querySelectorAll('.menubar-item').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var go = b.getAttribute('data-go');
+      if (go === 'saved') { openDetail('saved'); return; }
+      var target = document.querySelector(go === 'search' ? '.win-search' : '.win-map');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (go === 'search' && $('address-input')) $('address-input').focus({ preventScroll: true });
+    });
+  });
+  (function startClock() {
+    var clock = $('menubar-clock');
+    if (!clock) return;
+    function tick() {
+      clock.textContent = new Date().toLocaleString('ko-KR', {
+        month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit'
+      });
+    }
+    tick();
+    setInterval(tick, 30000);
+  })();
 
   /* ---------- 처음 들어왔을 때: '신촌역 앞'을 선택한 상태로 보여 준다 ---------- */
   window.MapView.mountFilters($('map-filters'));

@@ -3,12 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>미리보기.zip — 자취 동네 미리보기</title>
+  <title>미리보기.zip > 자취 동네 미리보기</title>
   <link rel="icon" type="image/png" href="icons/favicon.png">
   <!-- 화면 파일 버전: 바꿀 때마다 v= 값을 올리면 브라우저가 예전 파일 대신 새 파일을 받는다 -->
-  <link rel="stylesheet" href="css/style.css?v=20261127b">
+  <link rel="stylesheet" href="css/style.css?v=20261127c">
 </head>
 <body>
+  <!-- 옛 컴퓨터 바탕화면의 메뉴 막대 -->
+  <nav class="menubar" aria-label="메뉴">
+    <span class="menubar-brand"><img src="icons/favicon.png" alt="" width="20" height="20">미리보기.zip</span>
+    <button type="button" class="menubar-item" data-go="search">동네 찾기</button>
+    <button type="button" class="menubar-item" data-go="map">지도</button>
+    <button type="button" class="menubar-item" data-go="saved">내 후보</button>
+    <span class="menubar-clock" id="menubar-clock" aria-hidden="true"></span>
+  </nav>
+
   <header class="topbar">
     <div class="brand">
       <h1><img src="icons/logo.png" alt="미리보기.zip" class="brand-logo" width="440" height="365"></h1>
@@ -116,9 +125,9 @@
     </div>
   </aside>
 
-  <script src="js/sample-data.js?v=20261127b"></script>
-  <script src="js/api.js?v=20261127b"></script>
-  <script src="js/map.js?v=20261127b"></script>
-  <script src="js/app.js?v=20261127b"></script>
+  <script src="js/sample-data.js?v=20261127c"></script>
+  <script src="js/api.js?v=20261127c"></script>
+  <script src="js/map.js?v=20261127c"></script>
+  <script src="js/app.js?v=20261127c"></script>
 </body>
 </html>
