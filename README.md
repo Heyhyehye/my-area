@@ -17,3 +17,5 @@
    ```bash
    npm run dev
    ```
+
+4. 브라우저에서 http://localhost:3000 을 엽니다. 서버를 끄려면 터미널에서 `Ctrl + C`를 누릅니다.
