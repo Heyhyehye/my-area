@@ -1,4 +1,4 @@
-/* 주소 보기 화면: 주소 입력 → 동네 정보 보기 → 후보로 저장 */
+/* 첫 화면: 동네 버튼 또는 주소 검색 → 동네 정보 보기 → 후보로 저장 */
 (function () {
   var NEAREST_FACILITY = 2;   // 편의시설 종류마다 보여 줄 개수
   var NEAREST_BUS = 3;
@@ -8,14 +8,20 @@
 
   // 저장한 후보는 이 화면의 메모리에만 둔다(새로고침하면 사라짐).
   // CLAUDE.md: 사용자가 적은 장소는 DB·로그·파일에 저장하지 않는다.
-  var state = { address: '', candidates: [] };
+  // current: 지금 보고 있는 것 { kind: 'area' | 'address', id, name }
+  var DEFAULT_AREA_ID = 'sinchon-station';
+  var state = { areas: [], current: null, candidates: [] };
 
   var el = {
     form: document.getElementById('address-form'),
     input: document.getElementById('address-input'),
     formMsg: document.getElementById('form-message'),
     result: document.getElementById('result'),
-    resultAddress: document.getElementById('result-address'),
+    areaButtons: document.getElementById('area-buttons'),
+    resultKicker: document.getElementById('result-kicker'),
+    resultName: document.getElementById('result-name'),
+    sampleNote: document.getElementById('sample-note'),
+    mapName: document.getElementById('map-name'),
     stats: document.getElementById('stats'),
     facilities: document.getElementById('facilities'),
     transit: document.getElementById('transit'),
@@ -109,7 +115,47 @@
     el.transit.appendChild(placeCard('지하철역', transit.subway, NEAREST_SUBWAY, transit.source, transit.is_sample));
   }
 
-  /* ---------- 보기 ---------- */
+  /* ---------- 정보 보여 주기 ---------- */
+  function showInfo(current, info) {
+    state.current = current;
+    var isArea = current.kind === 'area';
+    el.resultKicker.textContent = isArea ? '선택한 동네' : '검색한 주소';
+    el.resultName.textContent = current.name;
+    el.mapName.textContent = current.name;
+    el.sampleNote.textContent = isArea
+      ? '지금은 예시 데이터라서 실제 동네 정보가 아니에요.'
+      : '지금은 예시 데이터라서 어떤 주소를 넣어도 같은 결과가 나와요.';
+    renderStats(info.stats);
+    renderFacilities(info.facilities);
+    renderTransit(info.transit);
+    renderAreaButtons();
+    el.saveMsg.textContent = '';
+    updateSaveButton();
+  }
+
+  /* ---------- 동네 버튼 ---------- */
+  function renderAreaButtons() {
+    el.areaButtons.textContent = '';
+    state.areas.forEach(function (area) {
+      var selected = !!state.current && state.current.kind === 'area' && state.current.id === area.id;
+      var btn = make('button', 'area-btn', area.name);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      btn.addEventListener('click', function () { selectArea(area); });
+      el.areaButtons.appendChild(btn);
+    });
+  }
+
+  function selectArea(area) {
+    el.formMsg.textContent = '';
+    return window.Api.getAreaInfo(area.id).then(function (info) {
+      showInfo({ kind: 'area', id: area.id, name: area.name }, info);
+    }).catch(function (err) {
+      el.formMsg.textContent = err.message;
+    });
+  }
+
+  /* ---------- 주소 검색 ---------- */
   el.form.addEventListener('submit', function (event) {
     event.preventDefault();   // 주소가 주소창(URL)에 남지 않게 한다
     var address = el.input.value.trim();
@@ -119,16 +165,9 @@
       return;
     }
     el.formMsg.textContent = '';
-    el.saveMsg.textContent = '';
 
     window.Api.getPlaceInfo(address).then(function (info) {
-      state.address = address;
-      el.resultAddress.textContent = address;
-      renderStats(info.stats);
-      renderFacilities(info.facilities);
-      renderTransit(info.transit);
-      el.result.hidden = false;
-      updateSaveButton();
+      showInfo({ kind: 'address', id: null, name: address }, info);   // 동네 버튼 선택은 풀린다
       // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
       el.result.focus({ preventScroll: true });
       el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -139,7 +178,7 @@
 
   /* ---------- 후보로 저장 ---------- */
   function updateSaveButton() {
-    var saved = state.candidates.indexOf(state.address) !== -1;
+    var saved = !!state.current && state.candidates.indexOf(state.current.name) !== -1;
     el.saveBtn.textContent = saved ? '✓ 후보에 있어요' : '후보로 저장';
     el.saveBtn.disabled = saved;
   }
@@ -167,14 +206,24 @@
   }
 
   el.saveBtn.addEventListener('click', function () {
-    if (!state.address || state.candidates.indexOf(state.address) !== -1) return;
+    if (!state.current || state.candidates.indexOf(state.current.name) !== -1) return;
     if (state.candidates.length >= MAX_CANDIDATES) {
       el.saveMsg.textContent = '후보는 ' + MAX_CANDIDATES + '곳까지 저장할 수 있어요. 하나를 빼고 저장해 주세요.';
       return;
     }
-    state.candidates.push(state.address);
+    state.candidates.push(state.current.name);
     el.saveMsg.textContent = '후보에 저장했어요.';
     renderCandidates();
     updateSaveButton();
+  });
+
+  /* ---------- 처음 들어왔을 때: '신촌역 앞'을 선택한 상태로 보여 준다 ---------- */
+  window.Api.getAreas().then(function (areas) {
+    state.areas = areas;
+    var first = areas.filter(function (a) { return a.id === DEFAULT_AREA_ID; })[0] || areas[0];
+    renderAreaButtons();
+    if (first) return selectArea(first);
+  }).catch(function (err) {
+    el.formMsg.textContent = err.message;
   });
 })();

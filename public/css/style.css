@@ -158,6 +158,25 @@ h4 { margin: 0; }
   font-weight: 600;
 }
 .map-placeholder small { font-weight: 400; }
+.map-name { font-size: 20px; color: var(--text); text-align: center; }
+
+/* 동네 버튼 */
+.area-picker { margin-top: 8px; }
+.area-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.area-btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.area-btn:hover { border-color: var(--accent); }
+.area-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.area-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* 카드 공통 */
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }

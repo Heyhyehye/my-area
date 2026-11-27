@@ -11,7 +11,7 @@
 
   <header class="page-header wrap">
     <h1>동네 미리보기</h1>
-    <p class="lead">자취방 계약 전, 후보 동네를 '내 하루' 기준으로 미리 살아 보세요.</p>
+    <p class="lead">주소만 넣으면 그 동네의 월세, 편의시설, 교통을 한눈에 볼 수 있어요</p>
     <p class="notice">참고용 정보이며 계약 판단을 대신하지 않습니다</p>
   </header>
 
@@ -28,15 +28,22 @@
       <p id="form-message" class="message" role="status" aria-live="polite"></p>
     </form>
 
-    <section id="result" class="result" hidden aria-labelledby="result-title" tabindex="-1">
-      <h2 id="result-title">
-        <span class="result-kicker">입력한 주소</span>
-        <span id="result-address"></span>
-      </h2>
-      <p class="sample-note">지금은 예시 데이터라서 어떤 주소를 넣어도 같은 결과가 나와요.</p>
+    <!-- 3. 동네 버튼 -->
+    <div class="area-picker">
+      <p class="form-label" id="area-label">또는 동네 고르기</p>
+      <div id="area-buttons" class="area-buttons" role="group" aria-labelledby="area-label"></div>
+    </div>
 
-      <!-- 2. 지도 자리 -->
-      <div class="map-placeholder" role="img" aria-label="지도 자리">
+    <section id="result" class="result" aria-labelledby="result-title" tabindex="-1">
+      <h2 id="result-title">
+        <span id="result-kicker" class="result-kicker"></span>
+        <span id="result-name"></span>
+      </h2>
+      <p id="sample-note" class="sample-note"></p>
+
+      <!-- 4. 지도 자리 -->
+      <div id="map" class="map-placeholder" role="img" aria-label="지도 자리">
+        <strong id="map-name" class="map-name"></strong>
         <span>지도 자리</span>
         <small>나중에 카카오맵으로 바뀌어요</small>
       </div>
