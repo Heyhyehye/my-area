@@ -11,7 +11,11 @@
   var SDK_URL = 'https://dapi.kakao.com/v2/maps/sdk.js';
   var DEFAULT_LEVEL = 4;
   var DROP_DELAY_MS = 60;        // 아이콘이 하나씩 떨어지는 간격
-  var CLUSTER_PX = 40;           // 화면에서 이 거리(px)보다 가까우면 하나로 묶는다 (아이콘 지름과 같게)
+  var CLUSTER_PX = 46;           // 화면에서 이 거리(px)보다 가까우면 하나로 묶는다 (아이콘 40px + 여유)
+  var CLUSTER_PX_LABEL = 60;     // '도보 N분' 글자를 같이 보여 줄 때('전체')는 글자까지 안 겹치게 더 넓게
+  var FIT_NEAR_M = 700;          // 지도 범위는 집 둘레 이 거리 안의 장소만 보이게 맞춘다
+  var FIT_MAX_LEVEL = 5;         // 그래도 이보다 멀리(축척 250m보다 넓게)는 축소하지 않는다
+  function clusterPx() { return filter === 'all' ? CLUSTER_PX_LABEL : CLUSTER_PX; }
   var FOCUS_LEVEL = 2;           // 목록에서 가게를 눌렀을 때 확대 수준
   var MIN_LEVEL = 1;             // 일반 지도에서 가장 크게 확대한 수준 (공식 문서: ROADMAP 1~14)
 
@@ -236,13 +240,26 @@
   }
 
   // 집 위치와 지금 보이는 장소가 화면에 다 들어오게 맞춘다
+  // 집과, 종류마다 가장 가까운 곳(700m 안)이 화면에 들어오게 맞춘다. 멀리 있는 곳까지 넣으려고 너무 축소하지 않는다.
   function fitVisible() {
     var items = visibleItems();
     if (!items.length) { if (center) map.panTo(center); return; }
+    // 종류마다 가장 가까운 한 곳만 기준으로 (700m 안) — 생활 편의시설이 잘 보이는 만큼만 잡는다
+    var nearestByType = {};
+    items.forEach(function (it) {
+      var cur = nearestByType[it.type];
+      if (!cur || it.place.distance_m < cur.place.distance_m) nearestByType[it.type] = it;
+    });
+    var near = Object.keys(nearestByType).map(function (t) { return nearestByType[t]; })
+      .filter(function (it) { return it.place.distance_m <= FIT_NEAR_M; });
+    if (!near.length) {   // 700m 안에 없으면 가장 가까운 3곳만
+      near = items.slice().sort(function (a, b) { return a.place.distance_m - b.place.distance_m; }).slice(0, 3);
+    }
     var bounds = new kakao.maps.LatLngBounds();
     if (center) bounds.extend(center);
-    items.forEach(function (it) { bounds.extend(it.position); });
+    near.forEach(function (it) { bounds.extend(it.position); });
     map.setBounds(bounds, activeGroup() ? 100 : 60, 32, 32, 32);   // 위쪽은 종류 버튼 줄(1~2줄) 자리만큼 더 띄운다
+    if (map.getLevel() > FIT_MAX_LEVEL) map.setLevel(FIT_MAX_LEVEL, { anchor: center || near[0].position });
   }
 
   // 화면 좌표로 가까운 것끼리 묶는다 (가까운 곳부터 차례로)
@@ -255,7 +272,8 @@
       for (var i = 0; i < groups.length; i++) {
         var g = groups[i];
         var dx = g.x - p.x, dy = g.y - p.y;
-        if (dx * dx + dy * dy < CLUSTER_PX * CLUSTER_PX) { hit = g; break; }
+        var px = clusterPx();
+        if (dx * dx + dy * dy < px * px) { hit = g; break; }
       }
       if (hit) hit.items.push(Object.assign({ px: p.x, py: p.y }, it));
       else groups.push({ x: p.x, y: p.y, items: [Object.assign({ px: p.x, py: p.y }, it)] });
@@ -272,7 +290,7 @@
   function spreadInRing(g) {
     var proj = map.getProjection();
     var n = g.items.length;
-    var r = Math.max(CLUSTER_PX + 8, 58 * n / (2 * Math.PI));   // 아이콘 40px + '도보 N분' 글자가 안 겹치게 58px 간격
+    var r = Math.max(clusterPx() + 8, (clusterPx() + 14) * n / (2 * Math.PI));   // 아이콘 40px + '도보 N분' 글자가 안 겹치게 58px 간격
     g.items.forEach(function (it, i) {
       var a = -Math.PI / 2 + 2 * Math.PI * i / n;
       it.shown = proj.coordsFromContainerPoint(new kakao.maps.Point(g.x + r * Math.cos(a), g.y + r * Math.sin(a)));
@@ -302,8 +320,13 @@
     return overlay;
   }
 
+  // 묶음 아이콘: 원 안에 들어 있는 종류의 작은 아이콘(최대 4개, 많은 종류부터) + 귀퉁이에 작은 숫자
   function clusterPinFor(g, order) {
     var first = g.items[0];
+    var counts = {};
+    g.items.forEach(function (it) { counts[it.type] = (counts[it.type] || 0) + 1; });
+    var types = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+
     var pin = el('button', 'map-pin map-cluster');
     pin.type = 'button';
     if (g.items.some(function (it) { return !dropped[it.key]; })) {
@@ -311,11 +334,16 @@
       pin.style.animationDelay = (order * DROP_DELAY_MS) + 'ms';
       g.items.forEach(function (it) { dropped[it.key] = true; });
     }
-    var circle = el('span', 'map-icon');
-    circle.appendChild(iconNode(first.type, first.label));
+    var circle = el('span', 'map-icon map-cluster-icons map-cluster-' + Math.min(types.length, 4));
+    types.slice(0, 4).forEach(function (t) {
+      var mini = el('span', 'map-mini');
+      mini.appendChild(iconNode(t, TYPE_LABEL[t] || t));
+      circle.appendChild(mini);
+    });
     pin.appendChild(circle);
     pin.appendChild(el('span', 'map-badge', String(g.items.length)));
-    pin.setAttribute('aria-label', first.label + ' ' + first.place.name + ' 외 ' + (g.items.length - 1) + '곳, 눌러서 펼치기');
+    var names = types.map(function (t) { return TYPE_LABEL[t] || t; });
+    pin.setAttribute('aria-label', names.slice(0, 3).join('·') + (names.length > 3 ? ' 등' : '') + ' ' + g.items.length + '곳, 눌러서 펼치기');
     pin.addEventListener('click', function (event) { event.stopPropagation(); expandGroup(g); });
     return new kakao.maps.CustomOverlay({
       map: map, position: first.position, content: pin, xAnchor: 0.5, yAnchor: 0.5, zIndex: 7, clickable: true

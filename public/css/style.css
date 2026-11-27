@@ -588,22 +588,30 @@ body.detail-open { padding-bottom: 52vh; }     /* 휴대폰: 시트에 가려진
 .map-pin:focus-visible .map-icon,
 .map-pin.is-open .map-icon { outline: 3px solid var(--accent); outline-offset: 1px; }
 
-/* 겹친 아이콘 묶음: 귀퉁이에 개수 */
+/* 겹친 아이콘 묶음: 원 안에 종류 아이콘(1~4개) + 귀퉁이에 작은 개수 */
+.map-cluster-icons { flex-wrap: wrap; align-content: center; gap: 0; padding: 3px; }
+.map-mini { display: inline-flex; align-items: center; justify-content: center; }
+.map-cluster-1 .map-mini img { width: 28px; height: 28px; }
+.map-cluster-2 .map-mini img { width: 17px; height: 17px; }
+.map-cluster-3 .map-mini img, .map-cluster-4 .map-mini img { width: 15px; height: 15px; }
+.map-cluster-3 .map-mini, .map-cluster-4 .map-mini { width: 50%; }
+.map-mini .map-icon-text { font-size: 7px; }
+.map-cluster-1 .map-mini .map-icon-text { font-size: 9px; }
 .map-cluster .map-icon { box-shadow: 0 0 0 4px rgba(255, 255, 255, .7), 0 2px 8px rgba(0, 0, 0, .25); }
 .map-badge {
   position: absolute;
   top: -4px;
   right: -6px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   background: var(--accent);
   color: #fff;
   border: 2px solid #fff;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 14px;
+  line-height: 12px;
   text-align: center;
   pointer-events: none;
 }
