@@ -54,6 +54,21 @@
     });
   }
 
+  // 위치 → 종류마다 가까운 편의시설 (카카오 장소 검색, 실시간)
+  // 위치가 URL·접속 기록에 남지 않게 POST 본문으로 보낸다.
+  function getFacilities(lat, lng) {
+    return fetch('/api/facilities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: lat, lng: lng })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '편의시설을 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -79,6 +94,7 @@
 
   window.Api = {
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
-    getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode
+    getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
+    getFacilities: getFacilities
   };
 })();

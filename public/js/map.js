@@ -5,9 +5,14 @@
 (function () {
   var SDK_URL = 'https://dapi.kakao.com/v2/maps/sdk.js';
   var DEFAULT_LEVEL = 4;
+  // 지도 위 이름표는 짧게 (장소가 몰려 있으면 겹치기 쉬워서)
+  var SHORT_LABEL = { mart: '마트', convenience: '편의', daiso: '다이소', oliveyoung: '올영',
+                      studycafe: '스터디', printcafe: '프린트', laundry: '세탁' };
 
   var map = null;
   var marker = null;
+  var center = null;     // 지금 표시한 위치
+  var placeOverlays = [];  // 지도 위 편의시설 표시들
   var ready = null;   // SDK 불러오기 Promise (한 번만)
 
   function loadSdk() {
@@ -32,6 +37,8 @@
   function show(container, lat, lng) {
     return loadSdk().then(function () {
       var position = new kakao.maps.LatLng(lat, lng);   // 위도, 경도 순서
+      center = position;
+      clearPlaces();
       if (!map) {
         map = new kakao.maps.Map(container, { center: position, level: DEFAULT_LEVEL });
         marker = new kakao.maps.Marker({ map: map, position: position });
@@ -43,5 +50,38 @@
     });
   }
 
-  window.MapView = { show: show };
+  function clearPlaces() {
+    placeOverlays.forEach(function (o) { o.setMap(null); });
+    placeOverlays = [];
+  }
+
+  // 편의시설을 지도에 작은 이름표로 표시하고, 위치와 장소들이 모두 보이게 맞춘다
+  function showPlaces(groups) {
+    return loadSdk().then(function () {
+      if (!map) return;
+      clearPlaces();
+      var bounds = new kakao.maps.LatLngBounds();
+      if (center) bounds.extend(center);
+      var count = 0;
+
+      groups.forEach(function (g) {
+        g.places.forEach(function (p) {
+          var position = new kakao.maps.LatLng(p.lat, p.lng);
+          var chip = document.createElement('div');   // 글자는 textContent로만 넣는다
+          chip.className = 'map-chip';
+          chip.textContent = SHORT_LABEL[g.type] || g.label;
+          chip.title = p.name;
+          placeOverlays.push(new kakao.maps.CustomOverlay({
+            map: map, position: position, content: chip, xAnchor: 0.5, yAnchor: 0.5, zIndex: 2
+          }));
+          bounds.extend(position);
+          count++;
+        });
+      });
+
+      if (count) map.setBounds(bounds);
+    });
+  }
+
+  window.MapView = { show: show, showPlaces: showPlaces, clearPlaces: clearPlaces };
 })();

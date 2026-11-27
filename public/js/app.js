@@ -27,6 +27,7 @@
     map: document.getElementById('map'),
     mapStatus: document.getElementById('map-status'),
     foundLabel: document.getElementById('found-label'),
+    facilityNote: document.getElementById('facility-note'),
     stats: document.getElementById('stats'),
     facilities: document.getElementById('facilities'),
     transit: document.getElementById('transit'),
@@ -68,8 +69,17 @@
     }
     places.forEach(function (p) {
       var li = make('li');
-      li.appendChild(make('span', 'place-name', p.name));
-      li.appendChild(make('span', 'place-time', '도보 ' + p.walk_min + '분'));
+      var nameWrap = make('span', 'place-name', p.name);
+      if (p.detail) nameWrap.appendChild(make('small', 'place-detail', ' ' + p.detail));
+      li.appendChild(nameWrap);
+      if (p.distance_m != null) {
+        // 실제 데이터: 직선거리로 계산한 대략의 도보 시간 (계산은 서버 코드가 함)
+        var time = make('span', 'place-time', '약 ' + p.walk_min + '분');
+        time.appendChild(make('small', 'place-dist', '직선 ' + p.distance_m.toLocaleString('ko-KR') + 'm'));
+        li.appendChild(time);
+      } else {
+        li.appendChild(make('span', 'place-time', '도보 ' + p.walk_min + '분'));
+      }
       ul.appendChild(li);
     });
     return ul;
@@ -105,12 +115,53 @@
     });
   }
 
-  /* ---------- 편의시설 ---------- */
+  /* ---------- 편의시설 (카카오 장소 검색, 실시간) ---------- */
+  var FACILITY_LABELS = ['마트', '편의점', '다이소', '올리브영', '스터디카페', '프린트카페', '세탁소'];
+
   function renderFacilities(groups) {
     el.facilities.textContent = '';
     groups.forEach(function (g) {
       el.facilities.appendChild(placeCard(g.label, g.places, NEAREST_FACILITY, g.source, g.is_sample));
     });
+  }
+
+  // 찾는 중이거나 위치를 못 찾았을 때: 종류마다 같은 문구를 보여 준다
+  function renderFacilityMessage(text) {
+    el.facilities.textContent = '';
+    FACILITY_LABELS.forEach(function (label) {
+      var card = make('div', 'info-card');
+      var head = make('div', 'card-head');
+      head.appendChild(make('h4', 'info-title', label));
+      card.appendChild(head);
+      var ul = make('ul', 'place-list');
+      ul.appendChild(make('li', 'no-data', text));
+      card.appendChild(ul);
+      el.facilities.appendChild(card);
+    });
+  }
+
+  // 위치 → 편의시설 카드와 지도 표시. seq: 그사이 다른 걸 눌렀으면 무시
+  function loadFacilities(loc, seq) {
+    renderFacilityMessage('찾는 중…');
+    el.facilityNote.textContent = '';
+    return window.Api.getFacilities(loc.lat, loc.lng).then(function (data) {
+      if (seq !== state.lookupSeq) return;
+      renderFacilities(data.facilities);
+      el.facilityNote.textContent = '도보 시간은 ' + data.distance_basis + ' 기준이에요. 걷는 속도 시속 ' +
+        data.walk_speed_kmh + 'km로 계산한 대략의 시간이라 실제 길로 걸으면 더 걸릴 수 있어요. ' +
+        '반경 ' + (data.radius_m / 1000) + 'km 안에서 찾았어요.';
+      window.MapView.showPlaces(data.facilities).catch(function () {});
+    }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
+      renderFacilityMessage(NO_DATA);
+      el.facilityNote.textContent = err.message;
+    });
+  }
+
+  function facilitiesNotAvailable() {
+    renderFacilityMessage(NO_DATA);
+    el.facilityNote.textContent = '위치를 찾지 못해서 편의시설을 찾을 수 없어요.';
+    window.MapView.clearPlaces();
   }
 
   /* ---------- 교통 ---------- */
@@ -127,9 +178,9 @@
     el.resultKicker.textContent = isArea ? '선택한 동네' : '검색한 주소';
     el.resultName.textContent = current.name;
     el.mapName.textContent = current.name;
-    el.sampleNote.textContent = '지도 아래 정보는 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
+    el.sampleNote.textContent = '편의시설은 실제 데이터예요. 숫자 카드와 대중교통은 아직 예시 데이터라서 실제 동네 정보가 아니에요.';
     renderStats(info.stats);
-    renderFacilities(info.facilities);
+    renderFacilityMessage('찾는 중…');
     renderTransit(info.transit);
     renderAreaButtons();
     el.saveMsg.textContent = '';
@@ -176,13 +227,16 @@
       if (seq !== state.lookupSeq) return;      // 그사이 다른 걸 눌렀으면 무시
       if (loc.notFound) {
         el.mapStatus.textContent = '‘' + area.name + '’ 위치를 찾지 못했어요.';
+        facilitiesNotAvailable();
         return;
       }
       el.foundLabel.textContent = (loc.is_temporary ? '임시 위치(검색어 ‘' + loc.search_query + '’) · ' : '') + foundText(loc);
-      return moveMap(loc);
+      moveMap(loc);
+      return loadFacilities(loc, seq);
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
       el.mapStatus.textContent = err.message;
+      facilitiesNotAvailable();
     });
   }
 
@@ -215,6 +269,7 @@
         showInfo({ kind: 'address', id: null, name: address }, info);   // 동네 버튼 선택은 풀린다
         el.foundLabel.textContent = foundText(found);
         moveMap(found);
+        loadFacilities(found, seq);
         // 휴대폰에서는 결과가 입력창 아래에 있으니 결과 쪽으로 옮겨 준다
         el.result.focus({ preventScroll: true });
         el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -137,6 +137,101 @@ app.get('/api/areas/:id/location', async (req, res) => {
   }
 });
 
+/* ---------- 편의시설 (카카오 장소 검색, 실시간) ---------- */
+// 종류마다 검색어와 거르는 조건. category_name은 카카오가 붙인 분류 이름이다.
+// 검색어만으로는 주차장·신발 가게 같은 엉뚱한 곳이 섞여서 분류로 한 번 더 거른다.
+const FACILITY_TYPES = [
+  { type: 'mart',        label: '마트',       query: '마트',       extra: { category_group_code: 'MT1' } },   // 대형마트·대형슈퍼
+  { type: 'convenience', label: '편의점',     query: '편의점',     extra: { category_group_code: 'CS2' } },
+  { type: 'daiso',       label: '다이소',     query: '다이소',     category: '다이소' },
+  { type: 'oliveyoung',  label: '올리브영',   query: '올리브영',   category: '올리브영' },
+  { type: 'studycafe',   label: '스터디카페', query: '스터디카페', category: '스터디카페' },
+  { type: 'printcafe',   label: '프린트카페', query: '프린트카페', category: '인쇄,복사' },
+  { type: 'laundry',     label: '세탁소',     query: '세탁소',     category: '세탁소' }
+];
+const FACILITY_RADIUS_M = 2000;      // 이 반경 안에서 찾는다
+const FACILITY_PER_TYPE = 2;         // 종류마다 가장 가까운 2곳
+const WALK_M_PER_MIN = 4000 / 60;    // 걷는 속도 시속 4km로 계산
+
+// 두 좌표 사이 직선거리(m) — 하버사인 공식
+function distanceM(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const rad = d => d * Math.PI / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+            Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// 지금 시각을 한국 시간 'YYYY-MM-DD HH:mm'으로
+function nowKst() {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+async function findFacility(t, lat, lng) {
+  const params = { x: String(lng), y: String(lat), radius: String(FACILITY_RADIUS_M), sort: 'distance', size: '15', ...t.extra };
+  const found = [];
+  // 거르고 나서 2곳이 안 되면 다음 쪽(page)을 한 번 더 본다
+  for (let page = 1; page <= 2 && found.length < FACILITY_PER_TYPE; page++) {
+    const url = `${KAKAO_LOCAL}/keyword.json?` + new URLSearchParams({ query: t.query, page: String(page), ...params });
+    const res = await fetch(url, {
+      headers: { Authorization: `KakaoAK ${process.env.KAKAO_REST_API_KEY}` },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) { const err = new Error('KAKAO_ERROR'); err.status = res.status; throw err; }
+    const body = await res.json();
+    for (const d of body.documents || []) {
+      if (t.category && !(d.category_name || '').includes(t.category)) continue;
+      if (/\(예정\)/.test(d.place_name)) continue;            // 아직 열지 않은 곳
+      found.push(d);
+    }
+    if (body.meta?.is_end) break;
+  }
+
+  return found
+    .map(d => {
+      const pLat = Number(d.y), pLng = Number(d.x);
+      const m = distanceM(lat, lng, pLat, pLng);
+      return {
+        name: d.place_name,
+        detail: t.type === 'laundry' && (d.category_name || '').includes('셀프빨래방') ? '셀프빨래방' : null,
+        lat: pLat,
+        lng: pLng,
+        distance_m: Math.round(m),
+        walk_min: Math.max(1, Math.ceil(m / WALK_M_PER_MIN)),
+        place_url: d.place_url
+      };
+    })
+    .sort((a, b) => a.distance_m - b.distance_m)
+    .slice(0, FACILITY_PER_TYPE);
+}
+
+// 위치 → 종류마다 가까운 편의시설 2곳. 위치·결과는 저장하지 않는다(POST 본문으로 받음).
+app.post('/api/facilities', async (req, res) => {
+  const lat = Number(req.body?.lat), lng = Number(req.body?.lng);
+  // 대한민국 안의 좌표만 받는다
+  if (!(lat >= 33 && lat <= 39 && lng >= 124 && lng <= 132)) {
+    return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  }
+  if (!process.env.KAKAO_REST_API_KEY) {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '장소 검색 설정이 아직 없어요.' });
+  }
+
+  try {
+    const lists = await Promise.all(FACILITY_TYPES.map(t => findFacility(t, lat, lng)));
+    const source = { name: '카카오 장소 검색(실시간)', as_of: `${nowKst()} 조회`, is_sample: false };
+    res.json({
+      radius_m: FACILITY_RADIUS_M,
+      walk_speed_kmh: 4,
+      distance_basis: '직선거리',
+      facilities: FACILITY_TYPES.map((t, i) => ({
+        type: t.type, label: t.label, places: lists[i], source, is_sample: false
+      }))
+    });
+  } catch (err) {
+    return kakaoFailed(res, err);
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`동네 미리보기 서버가 켜졌어요: http://localhost:${PORT}`);
 });

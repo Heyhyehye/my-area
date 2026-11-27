@@ -23,27 +23,11 @@
     });
   }
 
-  // v: { shift, rent, noise, slope, emptyType }
+  // v: { shift, rent, noise, slope }
+  // 편의시설은 이제 실제 데이터(카카오 장소 검색)라서 여기에 없다.
   function buildInfo(v) {
-    function facility(type, label, prefix, minutes) {
-      return {
-        type: type, label: label, source: SAMPLE_SOURCE, is_sample: true,
-        // emptyType 종류는 비워 둔다 → 화면에 '자료 없음'이 나오는지 확인용
-        places: type === v.emptyType ? [] : places('예시 ' + prefix, minutes, v.shift)
-      };
-    }
-
     return {
       is_sample: true,
-      facilities: [
-        facility('mart',        '마트',       '마트',       [9, 5, 14]),
-        facility('convenience', '편의점',     '편의점',     [3, 1, 4]),
-        facility('daiso',       '다이소',     '다이소',     [12, 18]),
-        facility('oliveyoung',  '올리브영',   '올리브영',   [7, 10, 6]),
-        facility('studycafe',   '스터디카페', '스터디카페', [4, 8]),
-        facility('printcafe',   '프린트카페', '프린트카페', [11, 7]),
-        facility('laundry',     '세탁소',     '세탁소',     [6, 2, 11])
-      ],
       transit: {
         source: SAMPLE_SOURCE,
         is_sample: true,
@@ -68,12 +52,12 @@
     area_info: {
       'sinchon-station': buildInfo({ shift: 0,  rent: 62, noise: 56, slope: 2 }),
       'yeonhui':         buildInfo({ shift: 3,  rent: 55, noise: 45, slope: 7 }),
-      'north-gate':      buildInfo({ shift: 2,  rent: 50, noise: 47, slope: 9, emptyType: 'printcafe' }),
+      'north-gate':      buildInfo({ shift: 2,  rent: 50, noise: 47, slope: 9 }),
       'yeonnam-donggyo': buildInfo({ shift: 1,  rent: 60, noise: 53, slope: 3 }),
       'ewha':            buildInfo({ shift: -1, rent: 57, noise: 51, slope: 5 })
     },
 
     // 주소로 검색했을 때의 정보. 예시라서 어떤 주소를 넣어도 같은 값이 나온다.
-    address_info: buildInfo({ shift: 1, rent: 58, noise: 52, slope: 4, emptyType: 'printcafe' })
+    address_info: buildInfo({ shift: 1, rent: 58, noise: 52, slope: 4 })
   };
 })();
