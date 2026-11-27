@@ -22,6 +22,7 @@
     location: null,             // 찾은 위치 결과 (ⓘ에 보여 줄 설명)
     info: null,                 // 예시 데이터(소음·경사도)
     rent: { status: 'loading', data: null, message: '' },
+    noise: { status: 'loading', data: null, message: '' },
     facilities: { status: 'loading', data: null, message: '' },
     transit: { status: 'loading', data: null, message: '' },
     commute: { dest: null, route: null, status: 'none', message: '' },
@@ -91,9 +92,16 @@
     var lab = make('span', 'kpi-label', label + ' ');
     if (extra && extra.sample) lab.appendChild(sampleTag());
     box.appendChild(lab);
-    if (value != null) box.appendChild(make('strong', 'kpi-value', value));
+    if (value != null) box.appendChild(make('strong', 'kpi-value' + (extra && extra.small ? ' kpi-value-sm' : ''), value));
     if (sub) box.appendChild(make('span', 'kpi-sub', sub));
     if (extra && extra.button) box.appendChild(extra.button);
+  }
+
+  function dbText(v) { return v == null ? '–' : String(v); }
+  function distText(m) { return m >= 1000 ? (m / 1000).toFixed(1) + 'km' : m + 'm'; }
+  function noiseNoneText(d) {
+    if (d.reason === 'far' && d.nearest_m != null) return '가장 가까운 센서가 ' + distText(d.nearest_m) + ' 떨어져 있어요';
+    return d.max_m / 1000 + 'km 안 센서에 소음 값이 없어요';
   }
 
   function registerButton() {
@@ -141,9 +149,15 @@
     }
 
     // 소음 (아직 예시 데이터)
-    var noise = state.info && state.info.stats.filter(function (s) { return s.key === 'noise'; })[0];
-    if (noise) kpi(el.kpiNoise, '소음', noise.value == null ? NO_DATA : noise.value + ' ' + noise.unit, noise.basis, { sample: noise.is_sample });
-    else kpi(el.kpiNoise, '소음', LOADING);
+    // 소음 (S-DoT 센서, 최근 7일 낮·밤 평균)
+    var n = state.noise;
+    if (n.status === 'loading') kpi(el.kpiNoise, '소음', LOADING);
+    else if (n.status === 'error') kpi(el.kpiNoise, '소음', NO_DATA, n.message);
+    else if (n.data.status !== 'ok') kpi(el.kpiNoise, '소음', '근처 측정값 없음', noiseNoneText(n.data), { small: true });
+    else {
+      kpi(el.kpiNoise, '소음', '낮 ' + dbText(n.data.day_avg_db) + ' · 밤 ' + dbText(n.data.night_avg_db),
+        'dB · 센서까지 ' + distText(n.data.sensor.distance_m), { small: true });
+    }
   }
 
   /* =========================================================
@@ -198,6 +212,7 @@
     }
 
     el.stats.textContent = '';
+    el.stats.appendChild(noiseStat());
     (state.info ? state.info.stats : []).forEach(function (s) {
       var m = make('div', 'mini-stat');
       var lab = make('span', 'kpi-label', s.label + ' ');
@@ -207,6 +222,29 @@
       if (s.basis) m.appendChild(make('span', 'kpi-sub', s.basis));
       el.stats.appendChild(m);
     });
+  }
+
+  // 소음 칸 (실제 데이터: S-DoT)
+  function noiseStat() {
+    var m = make('div', 'mini-stat');
+    m.appendChild(make('span', 'kpi-label', '소음'));
+    var n = state.noise;
+    if (n.status === 'loading') { m.appendChild(make('span', 'kpi-sub', '찾는 중…')); return m; }
+    if (n.status === 'error') {
+      m.appendChild(make('strong', 'kpi-value', NO_DATA));
+      m.appendChild(make('span', 'kpi-sub', n.message));
+      return m;
+    }
+    var d = n.data;
+    if (d.status !== 'ok') {
+      m.appendChild(make('strong', 'kpi-value kpi-value-sm', '근처 측정값 없음'));
+      m.appendChild(make('span', 'kpi-sub', noiseNoneText(d)));
+      return m;
+    }
+    m.appendChild(make('strong', 'kpi-value', '낮 ' + dbText(d.day_avg_db) + ' · 밤 ' + dbText(d.night_avg_db) + ' dB'));
+    m.appendChild(make('span', 'kpi-sub', '센서까지 ' + distText(d.sensor.distance_m) + ' · ' +
+      d.period.from.slice(5).replace('-', '.') + '~' + d.period.to.slice(5).replace('-', '.') + ' 평균'));
+    return m;
   }
 
   // 평균과 중간값을 나란히 (비싼 계약 몇 개가 평균을 끌어올릴 수 있어서)
@@ -384,7 +422,15 @@
     numLines.push(['원룸 기준', (rent ? rent.oneroom.max_area_m2 : 33) + '㎡(약 10평) 이하 계약만 모았어요. 면적 항목: ' +
       (rent ? rent.oneroom.area_fields.map(function (f) { return f.label + '는 ' + f.field; }).join(', ') : '연립·다세대·오피스텔은 전용면적, 단독·다가구는 계약면적') +
       '. 단독·다가구의 면적 항목은 공식 이름이 ‘연면적’이지만 기술문서에 예전 이름이 ‘계약면적’으로 적혀 있고 값도 계약한 집 크기라서 그대로 썼어요.']);
-    numLines.push(['소음·경사도', '아직 예시 데이터예요(화면 확인용).']);
+    var nd = state.noise.data;
+    if (nd && nd.status === 'ok') {
+      numLines.push(['소음', sourceLine(nd.source)]);
+      numLines.push(['소음 계산', '집에서 가장 가까운 S-DoT 센서(' + nd.sensor.gu + ', ' + distText(nd.sensor.distance_m) + ')의 최근 ' + nd.period.days + '일 시간별 평균 소음을 낮(' + nd.hours.day + ')과 밤(' + nd.hours.night + ')으로 나눠 평균 냈어요. 소음 값이 비어 있는 센서는 건너뛰고, 1km보다 멀면 보여 주지 않아요.']);
+    } else {
+      numLines.push(['소음', '서울 열린데이터광장 스마트서울 도시데이터 센서(S-DoT) 환경정보 · 집에서 1km 안 센서의 최근 7일 평균']);
+    }
+    numLines.push(['센서 위치', nd ? nd.location_source.name + ' (' + nd.location_source.downloaded_at + ' 받음)' : 'S-DoT 설치 위치정보']);
+    numLines.push(['경사도', '아직 예시 데이터예요(화면 확인용).']);
     setInfo(el.infoNumbers, numLines);
 
     var f = state.facilities.data;
@@ -414,7 +460,9 @@
       ['지하철역', t ? sourceLine(t.subway.source) : '카카오 장소 검색(실시간)']
     ];
     if (route) all.push(['학교·직장 경로', sourceLine(route.source)]);
-    all.push(['소음·경사도', '예시 데이터(화면 확인용, 실제 정보 아님)']);
+    all.push(['소음', nd && nd.source.as_of ? sourceLine(nd.source) : '서울 열린데이터광장 스마트서울 도시데이터 센서(S-DoT) 환경정보']);
+    all.push(['소음 센서 위치', nd ? nd.location_source.name + ' · ' + nd.location_source.downloaded_at + ' 받음' : 'S-DoT 설치 위치정보']);
+    all.push(['경사도', '예시 데이터(화면 확인용, 실제 정보 아님)']);
     el.sourceList.textContent = '';
     all.forEach(function (a) {
       var li = make('li');
@@ -446,6 +494,20 @@
     }).catch(function (err) {
       if (seq !== state.lookupSeq) return;
       state.rent = { status: 'error', data: null, message: err.message };
+      renderAll();
+    });
+  }
+
+  function loadNoise(loc, seq) {
+    state.noise = { status: 'loading', data: null, message: '' };
+    renderAll();
+    return window.Api.getNoise(loc.lat, loc.lng).then(function (data) {
+      if (seq !== state.lookupSeq) return;
+      state.noise = { status: 'ok', data: data, message: '' };
+      renderAll();
+    }).catch(function (err) {
+      if (seq !== state.lookupSeq) return;
+      state.noise = { status: 'error', data: null, message: err.message };
       renderAll();
     });
   }
@@ -551,6 +613,7 @@
     setHome(null);
     var msg = '위치를 찾지 못해서 자료를 찾을 수 없어요.';
     state.rent = { status: 'error', data: null, message: msg };
+    state.noise = { status: 'error', data: null, message: msg };
     state.facilities = { status: 'error', data: null, message: msg };
     state.transit = { status: 'error', data: null, message: msg };
     el.mapStatus.textContent = message;
@@ -584,6 +647,7 @@
     moveMap(loc);
     setHome(loc);
     loadRent(loc, seq);
+    loadNoise(loc, seq);
     loadFacilities(loc, seq);
     loadTransit(loc, seq);
   }

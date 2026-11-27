@@ -551,6 +551,137 @@ app.post('/api/rent', async (req, res) => {
   });
 });
 
+/* ---------- 소음 (서울 열린데이터광장 S-DoT, 최근 7일) ---------- */
+// 공식 페이지: data.seoul.go.kr/dataList/OA-15969 — '스마트서울 도시데이터 센서(S-DoT) 환경정보', 서비스명 IotVdata017
+//   요청: /{KEY}/json/IotVdata017/{START}/{END}/{CGG 자치구}/{REG_DT yyyy-mm-dd}, 한 번에 최대 1000건, 최근 한 달만 제공
+//   응답: SN(시리얼), MSRMT_HR(측정시간 'YYYY-MM-DD_HH:mm:ss'), CGG, AVG_NIS(소음 평균 dB) …  — 좌표는 없다
+// 센서 좌표는 같은 페이지의 설치 위치 파일을 scripts/convert-sdot-locations.js 로 바꾼 data/sdot-sensors.json 에서 읽는다.
+// 공식 주소가 http(openapi.seoul.go.kr:8088)라서 SEOUL_ALLOW_HTTP=true일 때만 부른다(CLAUDE.md 예외).
+const SDOT = require('./data/sdot-sensors.json');
+const SDOT_SERVICE = 'IotVdata017';
+const NOISE_DAYS = 7;
+const NOISE_MAX_M = 1000;                   // 가장 가까운 센서가 이보다 멀면 '근처 측정값 없음'
+const NOISE_CACHE_MS = 24 * 60 * 60 * 1000; // 같은 자치구·같은 날짜 자료는 하루 동안 메모리에 둔다
+const NIGHT_HOURS = [22, 23];               // 밤: 22~24시
+const DAY_FROM = 6, DAY_TO = 21;            // 낮: 06:00~21:59 (소음 법규의 주간 기준)
+// API의 자치구(CGG) 값은 영어 이름이다 — 25개 모두 실제 호출로 확인함
+const GU_EN = {
+  '종로구': 'Jongno-gu', '중구': 'Jung-gu', '용산구': 'Yongsan-gu', '성동구': 'Seongdong-gu', '광진구': 'Gwangjin-gu',
+  '동대문구': 'Dongdaemun-gu', '중랑구': 'Jungnang-gu', '성북구': 'Seongbuk-gu', '강북구': 'Gangbuk-gu', '도봉구': 'Dobong-gu',
+  '노원구': 'Nowon-gu', '은평구': 'Eunpyeong-gu', '서대문구': 'Seodaemun-gu', '마포구': 'Mapo-gu', '양천구': 'Yangcheon-gu',
+  '강서구': 'Gangseo-gu', '구로구': 'Guro-gu', '금천구': 'Geumcheon-gu', '영등포구': 'Yeongdeungpo-gu', '동작구': 'Dongjak-gu',
+  '관악구': 'Gwanak-gu', '서초구': 'Seocho-gu', '강남구': 'Gangnam-gu', '송파구': 'Songpa-gu', '강동구': 'Gangdong-gu'
+};
+const noiseCache = new Map();               // '자치구|날짜' → { expires, promise(시리얼 → [{hour, nis}]) }
+
+// 어제부터 거꾸로 N일 (오늘 자료는 아직 다 들어오지 않는다). 한국 시간 기준 'YYYY-MM-DD'
+function recentDays(n) {
+  const out = [];
+  const today = new Date(Date.now() + 9 * 3600 * 1000);
+  for (let i = n; i >= 1; i--) out.push(new Date(today.getTime() - i * 86400000).toISOString().slice(0, 10));
+  return out;
+}
+
+async function sdotPage(cgg, day, start, end) {
+  const url = `${SEOUL_OPENAPI}/${encodeURIComponent(process.env.SEOUL_API_KEY)}/json/${SDOT_SERVICE}/${start}/${end}/${encodeURIComponent(cgg)}/${day}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  const body = await res.json().catch(() => null);
+  const data = body?.[SDOT_SERVICE];
+  const code = data?.RESULT?.CODE || body?.RESULT?.CODE;
+  if (code === 'INFO-200') return { total: 0, rows: [] };          // 그날 자료 없음
+  if (!res.ok || code !== 'INFO-000') {
+    const err = new Error('SDOT_ERROR'); err.code = code || String(res.status); throw err;   // 키·주소는 남기지 않는다
+  }
+  return { total: data.list_total_count, rows: data.row || [] };
+}
+
+// 한 자치구의 하루치 → 시리얼별 [{hour, nis}] (소음 값이 있는 시간만). 하루 동안 메모리에 둔다.
+function loadGuDay(cgg, day) {
+  const key = `${cgg}|${day}`;
+  const hit = noiseCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+  const promise = (async () => {
+    const first = await sdotPage(cgg, day, 1, 1000);
+    let rows = first.rows;
+    for (let start = 1001; start <= first.total; start += 1000) {
+      rows = rows.concat((await sdotPage(cgg, day, start, Math.min(start + 999, first.total))).rows);
+    }
+    const bySerial = new Map();
+    for (const r of rows) {
+      const nis = r.AVG_NIS === '' ? NaN : Number(r.AVG_NIS);
+      const hour = Number((r.MSRMT_HR || '').slice(11, 13));
+      if (!Number.isFinite(nis) || !Number.isInteger(hour) || (r.MSRMT_HR || '').slice(0, 10) !== day) continue;
+      if (!bySerial.has(r.SN)) bySerial.set(r.SN, []);
+      bySerial.get(r.SN).push({ hour, nis });
+    }
+    return bySerial;
+  })();
+  noiseCache.set(key, { expires: Date.now() + NOISE_CACHE_MS, promise });
+  promise.catch(() => noiseCache.delete(key));    // 실패한 날은 다음에 다시 부른다
+  return promise;
+}
+
+function avg1(xs) { return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; }
+
+// 위치 → 소음 값이 있는 가장 가까운 센서의 최근 7일 낮·밤 평균. 위치·결과는 저장하지 않는다(POST 본문).
+app.post('/api/noise', async (req, res) => {
+  const from = validLatLng(req.body);
+  if (!from) return res.status(400).json({ error: 'BAD_LOCATION', message: '위치가 올바르지 않아요.' });
+  if (!process.env.SEOUL_API_KEY || process.env.SEOUL_ALLOW_HTTP !== 'true') {
+    return res.status(500).json({ error: 'CONFIG_MISSING', message: '소음 자료 설정이 아직 없어요.' });
+  }
+  const source = { name: '서울 열린데이터광장 스마트서울 도시데이터 센서(S-DoT) 환경정보', is_sample: false };
+  const locationSource = { name: SDOT.source.name, downloaded_at: SDOT.source.downloaded_at };
+
+  const ranked = SDOT.sensors
+    .map(s => ({ ...s, distance_m: Math.round(distanceM(from.lat, from.lng, s.lat, s.lng)) }))
+    .sort((a, b) => a.distance_m - b.distance_m);
+  const nearestM = ranked.length ? ranked[0].distance_m : null;
+  const candidates = ranked.filter(s => s.distance_m <= NOISE_MAX_M && GU_EN[s.gu]);
+  if (!candidates.length) {
+    return res.json({ status: 'none', reason: 'far', nearest_m: nearestM, max_m: NOISE_MAX_M, source, location_source: locationSource });
+  }
+
+  const days = recentDays(NOISE_DAYS);
+  try {
+    for (const s of candidates) {
+      const cgg = GU_EN[s.gu];
+      const perDay = await Promise.allSettled(days.map(d => loadGuDay(cgg, d)));
+      if (perDay.every(p => p.status === 'rejected')) throw perDay[0].reason;
+      const serials = [s.serial, ...s.prev_serials];       // 시리얼이 바뀐 센서는 예전 시리얼로도 맞춘다
+      const dayVals = [], nightVals = [], usedDays = [];
+      perDay.forEach((p, i) => {
+        if (p.status !== 'fulfilled') return;
+        let any = false;
+        for (const sn of serials) {
+          for (const v of p.value.get(sn) || []) {
+            any = true;
+            if (NIGHT_HOURS.includes(v.hour)) nightVals.push(v.nis);
+            else if (v.hour >= DAY_FROM && v.hour <= DAY_TO) dayVals.push(v.nis);
+          }
+        }
+        if (any) usedDays.push(days[i]);
+      });
+      if (!dayVals.length && !nightVals.length) continue;  // 소음 값이 비어 있는 센서는 건너뛴다
+      return res.json({
+        status: 'ok',
+        day_avg_db: avg1(dayVals), night_avg_db: avg1(nightVals),
+        day_hours: dayVals.length, night_hours: nightVals.length,
+        sensor: { serial: s.serial, gu: s.gu, distance_m: s.distance_m },
+        skipped_sensors: candidates.indexOf(s),
+        period: { from: usedDays[0], to: usedDays[usedDays.length - 1], days: usedDays.length },
+        hours: { day: `${String(DAY_FROM).padStart(2, '0')}~${DAY_TO + 1}시`, night: '22~24시' },
+        source: { ...source, as_of: `${usedDays[0]}~${usedDays[usedDays.length - 1]} 측정, ${nowKst()} 조회` },
+        location_source: locationSource
+      });
+    }
+    return res.json({ status: 'none', reason: 'no_values', nearest_m: nearestM, max_m: NOISE_MAX_M, source, location_source: locationSource });
+  } catch (err) {
+    console.error('S-DoT 소음 조회 실패:', err.code || err.name);
+    return res.status(502).json({ error: 'SDOT_ERROR', message: '소음 자료를 불러오지 못했어요. 잠시 뒤 다시 해 주세요.' });
+  }
+});
+
 /* ---------- 학교·직장까지 대중교통 (카카오 대중교통 경로, 실시간) ---------- */
 // 공식 문서: developers.kakao.com/docs/ko/kakaomap/rest-api (대중교통 경로 조회)
 const ROUTE_MESSAGES = {

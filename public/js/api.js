@@ -113,6 +113,20 @@
     });
   }
 
+  // 위치 → 가까운 S-DoT 센서의 최근 7일 낮·밤 소음 평균. 위치는 POST 본문으로 보낸다.
+  function getNoise(lat, lng) {
+    return fetch('/api/noise', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: lat, lng: lng })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.message || '소음 자료를 불러오지 못했어요.');
+        return body;
+      });
+    });
+  }
+
   function getJson(url) {
     return fetch(url).then(function (res) {
       if (res.status === 404) return res.json().then(function (body) {
@@ -140,6 +154,7 @@
     getAreas: getAreas, getAreaLocation: getAreaLocation, getAreaInfo: getAreaInfo,
     getPlaceInfo: getPlaceInfo, getConfig: getConfig, geocode: geocode,
     getFacilities: getFacilities, getTransitRoute: getTransitRoute,
-    getTransitNearby: getTransitNearby, getRent: getRent
+    getTransitNearby: getTransitNearby, getRent: getRent,
+    getNoise: getNoise
   };
 })();
