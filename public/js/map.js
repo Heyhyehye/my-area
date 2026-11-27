@@ -28,6 +28,7 @@
     studycafe: 'icons/studycafe.png',
     printcafe: 'icons/printcafe.png',
     laundry: 'icons/laundry.png',
+    pharmacy: 'icons/pharmacy.png',
     bus: 'icons/bus.png',
     subway: 'icons/subway.png',
     bar: 'icons/beer.png'
@@ -45,7 +46,7 @@
     { key: 'night', label: '밤' }      // 반경 300m 안 술집 ('전체'에는 넣지 않는다 — 너무 많아서)
   ];
   var TYPE_LABEL = { mart: '마트', convenience: '편의점', daiso: '다이소', oliveyoung: '올리브영',
-                     studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', bus: '버스', subway: '지하철', bar: '술집' };
+                     studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', pharmacy: '약국', bus: '버스', subway: '지하철', bar: '술집' };
   function groupOf(type) {
     if (type === 'bar') return 'night';
     return (type === 'bus' || type === 'subway') ? 'transit' : 'life';
@@ -117,7 +118,7 @@
    * 아래 줄: '생활'이나 '교통'을 보고 있을 때만, 그 묶음의 세부 종류 칩이 쭉 나온다.
    *          칩을 누르면 그 종류만, 다시 누르면 묶음 전체로. */
   var SUB_TYPES = {
-    life: ['mart', 'convenience', 'daiso', 'oliveyoung', 'studycafe', 'printcafe', 'laundry'],
+    life: ['mart', 'convenience', 'daiso', 'oliveyoung', 'studycafe', 'printcafe', 'laundry', 'pharmacy'],
     transit: ['subway', 'bus']
   };
   function activeGroup() {

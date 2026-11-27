@@ -152,7 +152,8 @@ const FACILITY_TYPES = [
   { type: 'oliveyoung',  label: '올리브영',   query: '올리브영',   category: '올리브영' },
   { type: 'studycafe',   label: '스터디카페', query: '스터디카페', category: '스터디카페' },
   { type: 'printcafe',   label: '프린트카페', query: '프린트카페', category: '인쇄,복사' },
-  { type: 'laundry',     label: '세탁소',     query: '세탁소',     category: '세탁소' }
+  { type: 'laundry',     label: '세탁소',     query: '세탁소',     category: '세탁소' },
+  { type: 'pharmacy',    label: '약국',       query: '약국',       extra: { category_group_code: 'PM9' } }
 ];
 const FACILITY_RADIUS_M = 2000;      // 이 반경 안에서 찾는다
 const FACILITY_PER_TYPE = 2;         // 종류마다 가장 가까운 2곳
@@ -751,7 +752,7 @@ const fsSync = require('fs');
 const SUMMARY_PROMPT = fsSync.readFileSync(path.join(__dirname, 'prompts', 'neighborhood-summary.md'), 'utf8');
 const BANNED_WORDS = /위험|안전|치안|범죄|우범|무섭|위협/;
 const FACILITY_KO = { mart: '마트', convenience: '편의점', daiso: '다이소', oliveyoung: '올리브영',
-                      studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소' };
+                      studycafe: '스터디카페', printcafe: '프린트카페', laundry: '세탁소', pharmacy: '약국' };
 
 function cleanNum(v) { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e8 ? Math.round(n * 10) / 10 : undefined; }
 function cleanStr(v, max) { return typeof v === 'string' ? v.replace(/[\r\n\t]/g, ' ').trim().slice(0, max) : undefined; }

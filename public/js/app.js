@@ -14,7 +14,8 @@
   var FACILITY_TYPES = [
     { type: 'mart', label: '마트' }, { type: 'convenience', label: '편의점' }, { type: 'daiso', label: '다이소' },
     { type: 'oliveyoung', label: '올리브영' }, { type: 'studycafe', label: '스터디카페' },
-    { type: 'printcafe', label: '프린트카페' }, { type: 'laundry', label: '세탁소' }
+    { type: 'printcafe', label: '프린트카페' }, { type: 'laundry', label: '세탁소' },
+    { type: 'pharmacy', label: '약국' }
   ];
   var VIEWS = {
     rent: '원룸 월세', commute: '주요 장소까지', life: '생활 편의', transit: '대중교통', noise: '밤 소음'
@@ -375,7 +376,7 @@
   }
 
   /* =========================================================
-   * 상세: 생활 편의 — 아이콘 타일 7개
+   * 상세: 생활 편의 — 아이콘 타일 8개
    * ========================================================= */
   function placeButton(p, type, className) {
     var b = make('button', className || 'pl-link', p.name);
