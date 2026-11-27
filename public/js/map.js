@@ -23,10 +23,12 @@
     oliveyoung: 'icons/cosmetics.png',
     studycafe: 'icons/studycafe.png',
     printcafe: 'icons/printcafe.png',
-    laundry: 'icons/laundry.png'
+    laundry: 'icons/laundry.png',
+    bus: 'icons/bus.png',
+    subway: 'icons/subway.png'
   };
   var HOME_ICON = 'icons/home.png';
-  // 아이콘 파일이 아직 없는 종류: 흰 원 받침에 글자로 임시 표시
+  // 아이콘 파일이 없는 종류에 사용할 텍스트 대체 표시
   var TEXT_ICONS = { bus: '버스', subway: '지하철' };
 
   // 지도 위 종류 버튼 (순서대로)
@@ -35,7 +37,7 @@
     { key: 'mart', label: '마트' }, { key: 'convenience', label: '편의점' }, { key: 'daiso', label: '다이소' },
     { key: 'oliveyoung', label: '올리브영' }, { key: 'studycafe', label: '스터디카페' },
     { key: 'printcafe', label: '프린트카페' }, { key: 'laundry', label: '세탁소' },
-    { key: 'bus', label: '버스' }, { key: 'subway', label: '지하철' }
+    { key: 'bus', label: '버스', transit: true }, { key: 'subway', label: '지하철', transit: true }
   ];
 
   var map = null;
@@ -100,10 +102,10 @@
     if (!filterBar) return;
     filterBar.textContent = '';
     FILTERS.forEach(function (f) {
-      var b = el('button', 'map-filter');
+      var b = el('button', 'map-filter' + (f.transit ? ' map-filter-transit' : ''));
       b.type = 'button';
       b.setAttribute('aria-pressed', filter === f.key ? 'true' : 'false');
-      if (ICONS[f.key]) {   // 아이콘 파일이 있는 종류만 작은 아이콘 (버스·지하철은 글자만)
+      if (ICONS[f.key]) {   // 전체 버튼을 제외한 각 종류의 아이콘
         var ic = el('span', 'map-filter-icon');
         ic.appendChild(iconNode(f.key, f.label));
         b.appendChild(ic);

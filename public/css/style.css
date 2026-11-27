@@ -472,6 +472,10 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .map-filter:first-child { padding-left: 12px; }
 .map-filter[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .map-filter:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* 대중교통 두 종류는 회색 칩으로 구분한다. */
+.map-filter-transit { background: #e5e7eb; color: #374151; }
+.map-filter-transit[aria-pressed="true"] { background: #4b5563; color: #fff; }
+.map-filter-transit:focus-visible { outline-color: #4b5563; }
 .map-filter-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: #fff; border-radius: 50%; }
 .map-filter-icon img { width: 20px; height: 20px; }
 .map-filter-icon .map-icon-text { font-size: 8.5px; }
