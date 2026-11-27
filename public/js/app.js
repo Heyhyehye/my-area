@@ -513,7 +513,41 @@
     daysSel.setAttribute('aria-label', '일주일에 가는 날');
     for (var d = 1; d <= 7; d++) { var o = make('option', null, '주 ' + d + '일'); o.value = d; if (d === p.days) o.selected = true; daysSel.appendChild(o); }
     daysSel.addEventListener('change', function () { p.days = Number(daysSel.value); renderAll(); });
-    box.appendChild(daysSel);
+
+    // 대중교통 / 도보: 04의 '표시 경로'와 같은 값을 쓴다 (여기서 바꿔도 04가 같이 바뀐다)
+    var modeRow = make('div', 'mode-row');
+    var seg = make('div', 'mode-seg');
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', '경로 방식');
+    [['transit', '🚇 대중교통'], ['walk', '🚶 도보']].forEach(function (m) {
+      var b = make('button', 'mode-btn', m[1]);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', state.routeMode === m[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { setRouteMode(m[0]); });
+      seg.appendChild(b);
+    });
+    modeRow.appendChild(seg);
+    if (state.routeMode === 'transit') modeRow.appendChild(daysSel);   // 교통비 계산에만 쓰는 주 횟수
+    box.appendChild(modeRow);
+
+    if (state.routeMode === 'walk') {
+      var w = p.walk || {};
+      if (w.status === 'loading' || !w.status) { box.appendChild(make('p', 'rent-meta', '도보 경로를 찾는 중…')); return; }
+      if (w.status !== 'ok') { box.appendChild(make('p', 'rent-meta', w.message || '도보 경로를 찾지 못했어요.')); return; }
+      var ws = make('div', 'commute-stats commute-stats-2');
+      ws.appendChild(commuteStat('걸리는 시간', '약 ' + w.data.total_time_min + '분'));
+      ws.appendChild(commuteStat('걷는 거리', distText(w.data.distance_m)));
+      box.appendChild(ws);
+      box.appendChild(make('p', 'commute-legs', '카카오 도보 경로 기준이에요. 걸어가면 교통비는 들지 않아요.'));
+      if (w.data.landing_url) {
+        var wl = make('a', 'commute-link', '카카오맵에서 도보 경로 자세히 보기 ↗');
+        wl.href = w.data.landing_url;
+        wl.target = '_blank';
+        wl.rel = 'noopener noreferrer';
+        box.appendChild(wl);
+      }
+      return;
+    }
 
     if (p.status === 'loading') { box.appendChild(make('p', 'rent-meta', '경로를 찾는 중…')); return; }
     if (p.status !== 'ok') { box.appendChild(make('p', 'rent-meta', p.message || '대중교통 경로를 찾지 못했어요.')); return; }
@@ -612,6 +646,14 @@
     }
     if (view === 'commute') {
       var vp = state.places.filter(function (x) { return x.id === state.placeView; })[0];
+      if (state.routeMode === 'walk') {
+        var wd = vp && vp.walk && vp.walk.data;
+        return [
+          ['출처', wd ? sourceLine(wd.source) : '카카오 도보 경로(실시간)'],
+          ['계산', '카카오 도보 경로의 전체 시간(초)을 분으로 바꿨어요. 실제 걷는 속도에 따라 달라질 수 있어요.'],
+          locLine
+        ];
+      }
       var route = vp && vp.route;
       return [
         ['출처', route ? sourceLine(route.source) : '카카오 대중교통 경로(실시간)'],
@@ -1146,7 +1188,13 @@
   // 창을 닫으면(Esc 포함) 지도 크기를 다시 맞춘다
   setup.dlg.addEventListener('close', function () { setTimeout(window.MapView.relayout, 50); });
   el.placesAdd.addEventListener('click', function () { openSetup(true); });
-  el.routeMode.addEventListener('change', function () { state.routeMode = el.routeMode.value; renderAll(); });
+  // 경로 방식(대중교통/도보)을 바꾼다: 04 메뉴와 상세 창 버튼이 같은 값을 쓴다
+  function setRouteMode(mode) {
+    state.routeMode = mode;
+    el.routeMode.value = mode;
+    renderAll();
+  }
+  el.routeMode.addEventListener('change', function () { setRouteMode(el.routeMode.value); });
 
   // 엔터나 '검색'은 후보만 보여 준다. 목록에서 골라야 등록된다.
   setup.form.addEventListener('submit', function (event) {
