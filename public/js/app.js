@@ -1,22 +1,31 @@
-/* 시작 화면: 권역 고르기 → 생활권 2~3곳 고르기 → 비교하기 */
+/* 주소 보기 화면: 주소 입력 → 동네 정보 보기 → 후보로 저장 */
 (function () {
-  var MIN_PICK = 2;
-  var MAX_PICK = 3;
+  var NEAREST_FACILITY = 2;   // 편의시설 종류마다 보여 줄 개수
+  var NEAREST_BUS = 3;
+  var NEAREST_SUBWAY = 2;
+  var MAX_CANDIDATES = 3;
   var NO_DATA = '자료 없음';
 
-  var state = { region: null, areas: [], picked: [] };
+  // 저장한 후보는 이 화면의 메모리에만 둔다(새로고침하면 사라짐).
+  // CLAUDE.md: 사용자가 적은 장소는 DB·로그·파일에 저장하지 않는다.
+  var state = { address: '', candidates: [] };
 
   var el = {
-    stepRegion: document.getElementById('step-region'),
-    stepArea: document.getElementById('step-area'),
-    regionList: document.getElementById('region-list'),
-    areaList: document.getElementById('area-list'),
-    areaTitle: document.getElementById('area-title'),
-    message: document.getElementById('message'),
-    count: document.getElementById('pick-count'),
-    compare: document.getElementById('compare-btn'),
-    mapBtn: document.getElementById('pick-on-map'),
-    back: document.getElementById('back-btn')
+    form: document.getElementById('address-form'),
+    input: document.getElementById('address-input'),
+    formMsg: document.getElementById('form-message'),
+    result: document.getElementById('result'),
+    resultAddress: document.getElementById('result-address'),
+    stats: document.getElementById('stats'),
+    facilities: document.getElementById('facilities'),
+    bus: document.getElementById('bus-list'),
+    subway: document.getElementById('subway-list'),
+    transitSource: document.getElementById('transit-source'),
+    saveBtn: document.getElementById('save-btn'),
+    saveMsg: document.getElementById('save-message'),
+    savedWrap: document.getElementById('saved'),
+    savedList: document.getElementById('saved-list'),
+    savedCount: document.getElementById('saved-count')
   };
 
   function make(tag, className, text) {
@@ -30,120 +39,137 @@
     return make('span', 'tag-sample', '예시 데이터');
   }
 
-  function showMessage(text) {
-    el.message.textContent = text || '';
+  function sourceText(source) {
+    if (!source) return '출처: ' + NO_DATA;
+    return '출처: ' + (source.name || NO_DATA) + ' · 기준 시점: ' + (source.as_of || NO_DATA);
   }
 
-  /* ---------- 1단계: 권역 ---------- */
-  function renderRegions(regions) {
-    el.regionList.textContent = '';
-
-    regions.forEach(function (region) {
-      var card = make('button', 'card');
-      card.type = 'button';
-      card.disabled = !region.available;
-
-      var head = make('span', 'card-head');
-      head.appendChild(make('span', 'card-title', region.name));
-      if (region.is_sample) head.appendChild(sampleTag());
-      card.appendChild(head);
-
-      card.appendChild(make('span', 'card-desc', region.description));
-      var dongs = region.dongs && region.dongs.length ? region.dongs.join(', ') : NO_DATA;
-      card.appendChild(make('span', 'card-meta', '포함 동: ' + dongs));
-
-      card.addEventListener('click', function () { chooseRegion(region); });
-      el.regionList.appendChild(card);
-    });
-
-    // 아직 고를 수 없는 다른 권역
-    var soon = make('div', 'card card-soon');
-    soon.setAttribute('aria-disabled', 'true');
-    soon.appendChild(make('span', 'card-title', '다른 권역 준비 중'));
-    soon.appendChild(make('span', 'card-desc', '지금은 신촌권만 볼 수 있어요.'));
-    el.regionList.appendChild(soon);
+  // 도보 시간이 짧은 순으로 n곳
+  function nearest(places, n) {
+    return (places || []).slice().sort(function (a, b) {
+      return a.walk_min - b.walk_min;
+    }).slice(0, n);
   }
 
-  function chooseRegion(region) {
-    state.region = region;
-    state.picked = [];
-    showMessage('');
-    window.Api.getAreas(region.id).then(function (areas) {
-      state.areas = areas;
-      el.areaTitle.textContent = '2. ' + region.name + '에서 비교할 생활권 고르기';
-      renderAreas();
-      el.stepRegion.hidden = true;
-      el.stepArea.hidden = false;
-      el.areaTitle.focus();
-    }).catch(function (err) {
-      showMessage(err.message);
-    });
-  }
-
-  /* ---------- 2단계: 생활권 ---------- */
-  function renderAreas() {
-    el.areaList.textContent = '';
-
-    state.areas.forEach(function (area) {
-      var selected = state.picked.indexOf(area.id) !== -1;
-      var card = make('button', 'card' + (selected ? ' is-selected' : ''));
-      card.type = 'button';
-      card.setAttribute('aria-pressed', selected ? 'true' : 'false');
-
-      var head = make('span', 'card-head');
-      head.appendChild(make('span', 'card-title', area.name));
-      if (area.is_sample) head.appendChild(sampleTag());
-      card.appendChild(head);
-
-      card.appendChild(make('span', 'card-meta', '기준점 반경 ' + area.radius_m + 'm'));
-      card.appendChild(make('span', 'card-check', selected ? '✓ 선택됨' : '고르기'));
-
-      card.addEventListener('click', function () { toggleArea(area.id); });
-      el.areaList.appendChild(card);
-    });
-
-    updateFooter();
-  }
-
-  function toggleArea(id) {
-    var i = state.picked.indexOf(id);
-    if (i !== -1) {
-      state.picked.splice(i, 1);
-      showMessage('');
-    } else if (state.picked.length >= MAX_PICK) {
-      showMessage('최대 ' + MAX_PICK + '곳까지 고를 수 있어요. 다른 곳을 빼고 골라 주세요.');
-      return;
-    } else {
-      state.picked.push(id);
-      showMessage('');
+  function placeList(places) {
+    var ul = make('ul', 'place-list');
+    if (!places.length) {
+      ul.appendChild(make('li', 'no-data', NO_DATA));
+      return ul;
     }
-    renderAreas();
+    places.forEach(function (p) {
+      var li = make('li');
+      li.appendChild(make('span', 'place-name', p.name));
+      li.appendChild(make('span', 'place-time', '도보 ' + p.walk_min + '분'));
+      ul.appendChild(li);
+    });
+    return ul;
   }
 
-  function updateFooter() {
-    var n = state.picked.length;
-    el.count.textContent = n + ' / ' + MAX_PICK + '곳 선택';
-    el.compare.disabled = n < MIN_PICK;
+  /* ---------- 숫자 정보 카드 ---------- */
+  function renderStats(stats) {
+    el.stats.textContent = '';
+    stats.forEach(function (s) {
+      var card = make('div', 'stat-card');
+      var head = make('div', 'card-head');
+      head.appendChild(make('span', 'stat-label', s.label));
+      if (s.is_sample) head.appendChild(sampleTag());
+      card.appendChild(head);
+
+      var value = (s.value == null) ? NO_DATA : s.value.toLocaleString('ko-KR') + ' ' + s.unit;
+      card.appendChild(make('div', 'stat-value', value));
+      card.appendChild(make('div', 'source', sourceText(s.source)));
+      el.stats.appendChild(card);
+    });
   }
 
-  el.compare.addEventListener('click', function () {
-    if (state.picked.length < MIN_PICK) return;
-    window.location.href = 'compare.html?areas=' + state.picked.join(',');
+  /* ---------- 편의시설 ---------- */
+  function renderFacilities(groups) {
+    el.facilities.textContent = '';
+    groups.forEach(function (g) {
+      var card = make('div', 'info-card');
+      var head = make('div', 'card-head');
+      head.appendChild(make('h4', 'info-title', g.label));
+      if (g.is_sample) head.appendChild(sampleTag());
+      card.appendChild(head);
+      card.appendChild(placeList(nearest(g.places, NEAREST_FACILITY)));
+      card.appendChild(make('div', 'source', sourceText(g.source)));
+      el.facilities.appendChild(card);
+    });
+  }
+
+  /* ---------- 교통 ---------- */
+  function renderTransit(transit) {
+    el.bus.textContent = '';
+    el.subway.textContent = '';
+    el.bus.appendChild(placeList(nearest(transit.bus, NEAREST_BUS)));
+    el.subway.appendChild(placeList(nearest(transit.subway, NEAREST_SUBWAY)));
+    el.transitSource.textContent = sourceText(transit.source);
+  }
+
+  /* ---------- 보기 ---------- */
+  el.form.addEventListener('submit', function (event) {
+    event.preventDefault();   // 주소가 주소창(URL)에 남지 않게 한다
+    var address = el.input.value.trim();
+    if (!address) {
+      el.formMsg.textContent = '주소를 입력해 주세요.';
+      el.input.focus();
+      return;
+    }
+    el.formMsg.textContent = '';
+    el.saveMsg.textContent = '';
+
+    window.Api.getPlaceInfo(address).then(function (info) {
+      state.address = address;
+      el.resultAddress.textContent = address;
+      renderStats(info.stats);
+      renderFacilities(info.facilities);
+      renderTransit(info.transit);
+      el.result.hidden = false;
+      updateSaveButton();
+    }).catch(function (err) {
+      el.formMsg.textContent = err.message;
+    });
   });
 
-  el.mapBtn.addEventListener('click', function () {
-    showMessage('지도에서 직접 찍기는 준비 중이에요.');
-  });
+  /* ---------- 후보로 저장 ---------- */
+  function updateSaveButton() {
+    var saved = state.candidates.indexOf(state.address) !== -1;
+    el.saveBtn.textContent = saved ? '✓ 후보에 있어요' : '후보로 저장';
+    el.saveBtn.disabled = saved;
+  }
 
-  el.back.addEventListener('click', function () {
-    state.region = null;
-    state.picked = [];
-    showMessage('');
-    el.stepArea.hidden = true;
-    el.stepRegion.hidden = false;
-  });
+  function renderCandidates() {
+    el.savedList.textContent = '';
+    el.savedCount.textContent = state.candidates.length + ' / ' + MAX_CANDIDATES;
+    el.savedWrap.hidden = state.candidates.length === 0;
 
-  window.Api.getRegions().then(renderRegions).catch(function (err) {
-    showMessage(err.message);
+    state.candidates.forEach(function (addr, i) {
+      var li = make('li', 'saved-item');
+      li.appendChild(make('span', 'saved-name', addr));
+      var remove = make('button', 'link-btn', '빼기');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', addr + ' 후보에서 빼기');
+      remove.addEventListener('click', function () {
+        state.candidates.splice(i, 1);
+        el.saveMsg.textContent = '';
+        renderCandidates();
+        updateSaveButton();
+      });
+      li.appendChild(remove);
+      el.savedList.appendChild(li);
+    });
+  }
+
+  el.saveBtn.addEventListener('click', function () {
+    if (!state.address || state.candidates.indexOf(state.address) !== -1) return;
+    if (state.candidates.length >= MAX_CANDIDATES) {
+      el.saveMsg.textContent = '후보는 ' + MAX_CANDIDATES + '곳까지 저장할 수 있어요. 하나를 빼고 저장해 주세요.';
+      return;
+    }
+    state.candidates.push(state.address);
+    el.saveMsg.textContent = '후보에 저장했어요.';
+    renderCandidates();
+    updateSaveButton();
   });
 })();

@@ -1,6 +1,6 @@
 /* 화면은 데이터를 이 파일의 함수로만 받습니다.
  * 지금은 useMock = true 로 예시 데이터(sample-data.js)를 돌려줍니다.
- * STEP 04에서 서버 호출로 바꿉니다. */
+ * 나중에 서버 호출로 바꿉니다. */
 (function () {
   var useMock = true;
 
@@ -27,5 +27,13 @@
     return Promise.resolve(copy(list));
   }
 
-  window.Api = { getRegions: getRegions, getAreas: getAreas };
+  // 주소 하나의 동네 정보 (편의시설·교통·숫자 정보)
+  // 주소는 결과를 만드는 데만 쓰고 어디에도 저장하지 않는다.
+  // 예시 데이터 단계에서는 주소와 상관없이 같은 값을 돌려준다.
+  function getPlaceInfo(address) {
+    if (!useMock) return notReady();
+    return Promise.resolve(copy(window.SAMPLE_DATA.place_info));
+  }
+
+  window.Api = { getRegions: getRegions, getAreas: getAreas, getPlaceInfo: getPlaceInfo };
 })();

@@ -16,27 +16,65 @@
   </header>
 
   <main class="wrap">
-    <section id="step-region" aria-labelledby="region-title">
-      <h2 id="region-title">1. 권역 고르기</h2>
-      <div id="region-list" class="card-grid"></div>
-    </section>
-
-    <section id="step-area" aria-labelledby="area-title" hidden>
-      <button type="button" id="back-btn" class="link-btn">← 권역 다시 고르기</button>
-      <h2 id="area-title" tabindex="-1">2. 비교할 생활권 고르기</h2>
-      <p class="hint">2~3곳을 골라 주세요.</p>
-
-      <div id="area-list" class="card-grid"></div>
-
-      <button type="button" id="pick-on-map" class="btn btn-ghost">지도에서 직접 찍기</button>
-
-      <div class="action-bar">
-        <span id="pick-count" class="pick-count">0 / 3곳 선택</span>
-        <button type="button" id="compare-btn" class="btn btn-primary" disabled>비교하기</button>
+    <!-- 1. 주소 입력 -->
+    <form id="address-form" class="address-form" novalidate>
+      <label for="address-input" class="form-label">집 주소</label>
+      <div class="form-row">
+        <input id="address-input" name="address" type="text" autocomplete="off"
+               placeholder="예: 서울 서대문구 ○○로 00" maxlength="100">
+        <button type="submit" class="btn btn-primary">보기</button>
       </div>
-    </section>
+      <p class="hint">입력한 주소는 결과를 보여 주는 데만 쓰고 저장하지 않아요.</p>
+      <p id="form-message" class="message" role="status" aria-live="polite"></p>
+    </form>
 
-    <p id="message" class="message" role="status" aria-live="polite"></p>
+    <section id="result" class="result" hidden aria-labelledby="result-title">
+      <h2 id="result-title">
+        <span class="result-kicker">입력한 주소</span>
+        <span id="result-address"></span>
+      </h2>
+      <p class="sample-note">지금은 예시 데이터라서 어떤 주소를 넣어도 같은 결과가 나와요.</p>
+
+      <!-- 2. 지도 자리 -->
+      <div class="map-placeholder" role="img" aria-label="지도 자리">
+        <span>지도 자리</span>
+        <small>나중에 카카오맵으로 바뀌어요</small>
+      </div>
+
+      <!-- 5. 숫자 정보 -->
+      <h3>숫자로 보기</h3>
+      <div id="stats" class="stat-grid"></div>
+
+      <!-- 3. 편의시설 -->
+      <h3>가까운 편의시설 <small>종류마다 가까운 2곳</small></h3>
+      <div id="facilities" class="info-grid"></div>
+
+      <!-- 4. 교통 -->
+      <h3>가까운 대중교통</h3>
+      <div class="info-grid transit-grid">
+        <div class="info-card">
+          <div class="card-head"><h4 class="info-title">버스정류장</h4><span class="tag-sample">예시 데이터</span></div>
+          <div id="bus-list"></div>
+        </div>
+        <div class="info-card">
+          <div class="card-head"><h4 class="info-title">지하철역</h4><span class="tag-sample">예시 데이터</span></div>
+          <div id="subway-list"></div>
+        </div>
+      </div>
+      <p id="transit-source" class="source"></p>
+
+      <!-- 6. 후보로 저장 -->
+      <div class="save-bar">
+        <button type="button" id="save-btn" class="btn btn-primary">후보로 저장</button>
+        <p id="save-message" class="message" role="status" aria-live="polite"></p>
+      </div>
+
+      <section id="saved" class="saved" hidden aria-labelledby="saved-title">
+        <h3 id="saved-title">저장한 후보 <span id="saved-count" class="saved-count"></span></h3>
+        <ul id="saved-list" class="saved-list"></ul>
+        <p class="hint">저장한 후보는 이 화면에만 있고, 새로고침하면 사라져요.</p>
+      </section>
+    </section>
   </main>
 
   <script src="js/sample-data.js"></script>
