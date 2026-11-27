@@ -47,7 +47,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 
 /* ---------- 맨 위 ---------- */
 .topbar {
-  max-width: 1280px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 16px 16px 12px;
 }
@@ -69,7 +69,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
  * 휴대폰: 검색 → 동네 칩 → 지도 → 요약 카드 (위아래)
  * 컴퓨터: 왼쪽 지도(고정) / 오른쪽 검색·칩·카드 */
 .layout {
-  max-width: 1280px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 0 16px 32px;
   display: grid;
@@ -84,15 +84,15 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 
 @media (min-width: 960px) {
   .layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
     grid-template-rows: auto auto 1fr;
     grid-template-areas: "map search" "map chips" "map cards";
     align-items: start;
   }
-  .map-wrap {                         /* 스크롤해도 왼쪽에 고정 */
+  .map-wrap {                         /* 스크롤해도 왼쪽에 고정, 화면 높이에 맞게 (최대 620px) */
     position: sticky;
     top: 16px;
-    height: calc(100vh - 32px);
+    height: min(620px, calc(100vh - 150px));
   }
   .map-wrap .map-box { height: 100%; aspect-ratio: auto; max-height: none; }
 }
@@ -302,9 +302,9 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .map-box {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  max-height: 440px;
-  min-height: 260px;
+  aspect-ratio: 16 / 11;              /* 휴대폰: 조금 납작하게 */
+  max-height: 300px;
+  min-height: 220px;
   background: var(--map-bg);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -536,8 +536,8 @@ body.detail-open { padding-bottom: 52vh; }     /* 휴대폰: 시트에 가려진
     top: 16px;
     bottom: 16px;
     left: auto;
-    right: max(16px, calc((100vw - 1280px) / 2 + 16px));   /* 오른쪽 칸 자리에 겹쳐 연다 */
-    width: 460px;
+    right: max(16px, calc((100vw - 1200px) / 2 + 16px));   /* 오른쪽 칸 자리에 겹쳐 연다 */
+    width: 440px;
     max-height: none;
     border-radius: var(--radius);
     box-shadow: 0 10px 40px rgba(35, 40, 90, .2);
